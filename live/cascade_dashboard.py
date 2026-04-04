@@ -3,6 +3,7 @@
 CASCADE NEURAL TERMINAL -- Cyberpunk Trading Dashboard
 ======================================================
 Reads cascade_state.json and serves a neon-soaked cyberpunk UI at localhost:5050.
+Click any coin card to see its candlestick chart with momentum reference lines.
 
 Usage:
   python cascade_dashboard.py                  # http://localhost:5050
@@ -65,6 +66,7 @@ DASHBOARD_HTML = r"""
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CASCADE // NEURAL TERMINAL</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -85,9 +87,7 @@ DASHBOARD_HTML = r"""
     --glow-pink: 0 0 10px rgba(255,45,106,0.3), 0 0 40px rgba(255,45,106,0.1);
     --glow-green: 0 0 10px rgba(57,255,20,0.3), 0 0 40px rgba(57,255,20,0.1);
   }
-
   * { margin:0; padding:0; box-sizing:border-box; }
-
   body {
     background: var(--bg-deep);
     color: var(--text-bright);
@@ -95,24 +95,15 @@ DASHBOARD_HTML = r"""
     font-size: 13px;
     overflow-x: hidden;
   }
-
-  /* Scanline overlay */
   body::after {
     content: '';
     position: fixed;
     top: 0; left: 0; right: 0; bottom: 0;
-    background: repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 2px,
-      rgba(0,255,249,0.015) 2px,
-      rgba(0,255,249,0.015) 4px
-    );
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,249,0.015) 2px, rgba(0,255,249,0.015) 4px);
     pointer-events: none;
     z-index: 9999;
   }
 
-  /* Header */
   .header {
     background: linear-gradient(180deg, #0d1321 0%, #050810 100%);
     padding: 16px 24px;
@@ -126,202 +117,101 @@ DASHBOARD_HTML = r"""
   .header::before {
     content: '';
     position: absolute;
-    bottom: -1px;
-    left: 0; right: 0;
-    height: 1px;
+    bottom: -1px; left: 0; right: 0; height: 1px;
     background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
   }
   .header h1 {
     font-family: 'Orbitron', sans-serif;
-    font-weight: 900;
-    font-size: 22px;
+    font-weight: 900; font-size: 22px;
     color: var(--neon-cyan);
     text-shadow: var(--glow-cyan);
     letter-spacing: 4px;
+    cursor: pointer;
   }
   .header .sub {
-    font-size: 11px;
-    color: var(--neon-pink);
+    font-size: 11px; color: var(--neon-pink);
     text-shadow: var(--glow-pink);
-    letter-spacing: 2px;
-    margin-top: 2px;
+    letter-spacing: 2px; margin-top: 2px;
   }
-  .header .status {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 11px;
-    letter-spacing: 2px;
-  }
+  .header .status { font-family: 'Orbitron', sans-serif; font-size: 11px; letter-spacing: 2px; }
   .status-live { color: var(--neon-green); text-shadow: var(--glow-green); }
   .status-dead { color: var(--neon-pink); text-shadow: var(--glow-pink); }
 
-  /* Stats grid */
-  .stats-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 12px;
-    padding: 16px 24px;
-  }
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 16px 24px; }
   .stat-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 16px;
-    position: relative;
-    overflow: hidden;
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 4px; padding: 16px; position: relative; overflow: hidden;
   }
   .stat-card::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; right: 0;
-    height: 2px;
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
     background: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple));
   }
   .stat-card h3 {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 9px;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    letter-spacing: 3px;
-    margin-bottom: 8px;
+    font-family: 'Orbitron', sans-serif; font-size: 9px; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 3px; margin-bottom: 8px;
   }
-  .stat-val {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 26px;
-    font-weight: 700;
-  }
+  .stat-val { font-family: 'Orbitron', sans-serif; font-size: 26px; font-weight: 700; }
   .stat-sub { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
   .val-green { color: var(--neon-green); text-shadow: var(--glow-green); }
   .val-red { color: var(--neon-pink); text-shadow: var(--glow-pink); }
   .val-cyan { color: var(--neon-cyan); text-shadow: var(--glow-cyan); }
   .val-yellow { color: var(--neon-yellow); }
 
-  /* Coin grid */
   .section-title {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 11px;
-    color: var(--neon-cyan);
-    text-shadow: var(--glow-cyan);
-    letter-spacing: 3px;
-    padding: 0 24px 8px;
-    text-transform: uppercase;
+    font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--neon-cyan);
+    text-shadow: var(--glow-cyan); letter-spacing: 3px;
+    padding: 0 24px 8px; text-transform: uppercase;
   }
   .coin-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 10px;
-    padding: 0 24px 16px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 10px; padding: 0 24px 16px;
   }
   .coin-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 14px 16px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 4px; padding: 14px 16px;
     transition: border-color 0.3s, box-shadow 0.3s;
+    cursor: pointer;
   }
-  .coin-card.active {
-    border-color: var(--neon-green);
-    box-shadow: var(--glow-green);
-  }
-  .coin-card.ready {
-    border-color: var(--neon-yellow);
-    box-shadow: 0 0 10px rgba(255,230,0,0.15);
-  }
-  .coin-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-  }
+  .coin-card:hover { border-color: var(--neon-cyan); box-shadow: var(--glow-cyan); }
+  .coin-card.active { border-color: var(--neon-green); box-shadow: var(--glow-green); }
+  .coin-card.ready { border-color: var(--neon-yellow); box-shadow: 0 0 10px rgba(255,230,0,0.15); }
+  .coin-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .coin-sym {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--neon-cyan);
-    text-shadow: var(--glow-cyan);
+    font-family: 'Orbitron', sans-serif; font-size: 16px; font-weight: 700;
+    color: var(--neon-cyan); text-shadow: var(--glow-cyan);
   }
   .coin-price { color: var(--text-mid); font-size: 13px; }
-  .align-score {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 20px;
-    font-weight: 900;
-  }
-
-  /* Momentum dots */
-  .mom-row {
-    display: flex;
-    gap: 6px;
-    margin: 8px 0;
-  }
+  .align-score { font-family: 'Orbitron', sans-serif; font-size: 20px; font-weight: 900; }
+  .mom-row { display: flex; gap: 6px; margin: 8px 0; }
   .mom-dot {
-    flex: 1;
-    height: 32px;
-    border-radius: 3px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    font-weight: bold;
-    transition: all 0.3s;
+    flex: 1; height: 32px; border-radius: 3px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: bold; transition: all 0.3s;
   }
   .mom-on {
-    background: rgba(57,255,20,0.15);
-    border: 1px solid var(--neon-green);
-    color: var(--neon-green);
-    box-shadow: inset 0 0 8px rgba(57,255,20,0.2);
+    background: rgba(57,255,20,0.15); border: 1px solid var(--neon-green);
+    color: var(--neon-green); box-shadow: inset 0 0 8px rgba(57,255,20,0.2);
   }
   .mom-off {
-    background: rgba(255,45,106,0.05);
-    border: 1px solid #1a1a2e;
-    color: #3a3a5c;
+    background: rgba(255,45,106,0.05); border: 1px solid #1a1a2e; color: #3a3a5c;
   }
-  .mom-label { font-size: 8px; opacity: 0.7; }
-
-  /* Badges */
   .badge {
-    font-family: 'Orbitron', sans-serif;
-    font-size: 9px;
-    font-weight: 700;
-    padding: 3px 10px;
-    border-radius: 2px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
+    font-family: 'Orbitron', sans-serif; font-size: 9px; font-weight: 700;
+    padding: 3px 10px; border-radius: 2px; letter-spacing: 2px; text-transform: uppercase;
   }
-  .badge-long {
-    background: rgba(57,255,20,0.15);
-    color: var(--neon-green);
-    border: 1px solid var(--neon-green);
-    text-shadow: var(--glow-green);
-  }
-  .badge-flat {
-    background: rgba(61,90,128,0.1);
-    color: var(--text-dim);
-    border: 1px solid var(--border);
-  }
-  .badge-ready {
-    background: rgba(255,230,0,0.1);
-    color: var(--neon-yellow);
-    border: 1px solid var(--neon-yellow);
-  }
+  .badge-long { background: rgba(57,255,20,0.15); color: var(--neon-green); border: 1px solid var(--neon-green); text-shadow: var(--glow-green); }
+  .badge-flat { background: rgba(61,90,128,0.1); color: var(--text-dim); border: 1px solid var(--border); }
+  .badge-ready { background: rgba(255,230,0,0.1); color: var(--neon-yellow); border: 1px solid var(--neon-yellow); }
   .pos-info { font-size: 11px; color: var(--text-dim); margin-top: 6px; }
 
-  /* Trades */
   .trades-section { padding: 0 24px 24px; }
   .trades-panel {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 16px;
-    max-height: 250px;
-    overflow-y: auto;
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 4px; padding: 16px; max-height: 250px; overflow-y: auto;
   }
   .trade-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 0;
-    border-bottom: 1px solid #111827;
-    font-size: 12px;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid #111827; font-size: 12px;
   }
   .trade-row:last-child { border: none; }
   .trade-sym { color: var(--neon-cyan); font-weight: bold; }
@@ -329,187 +219,244 @@ DASHBOARD_HTML = r"""
   .trade-pnl-neg { color: var(--neon-pink); }
   .trade-reason { color: var(--text-dim); font-size: 10px; }
 
-  /* Footer */
   .footer {
-    text-align: center;
-    padding: 12px;
-    color: var(--text-dim);
-    font-size: 10px;
-    letter-spacing: 2px;
-    border-top: 1px solid var(--border);
+    text-align: center; padding: 12px; color: var(--text-dim);
+    font-size: 10px; letter-spacing: 2px; border-top: 1px solid var(--border);
   }
 
-  /* Scrollbar */
   ::-webkit-scrollbar { width: 4px; }
   ::-webkit-scrollbar-track { background: var(--bg-deep); }
   ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
   ::-webkit-scrollbar-thumb:hover { background: var(--neon-cyan); }
 
-  /* Pulse animation */
-  @keyframes pulse-glow {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.6; }
-  }
+  @keyframes pulse-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
   .pulse { animation: pulse-glow 2s ease-in-out infinite; }
 
-  @keyframes scan {
-    0% { transform: translateY(-100%); }
-    100% { transform: translateY(100vh); }
+  /* ── Coin Detail Overlay ── */
+  .overlay {
+    display: none;
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(5,8,16,0.95);
+    z-index: 1000;
+    overflow-y: auto;
   }
+  .overlay.show { display: block; }
+  .detail-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--neon-cyan);
+    box-shadow: var(--glow-cyan);
+  }
+  .detail-title {
+    font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 24px;
+    letter-spacing: 4px;
+  }
+  .detail-close {
+    font-family: 'Orbitron', sans-serif; font-size: 14px;
+    color: var(--neon-pink); cursor: pointer;
+    border: 1px solid var(--neon-pink); padding: 6px 16px;
+    border-radius: 2px; letter-spacing: 2px;
+    transition: all 0.2s;
+  }
+  .detail-close:hover {
+    background: rgba(255,45,106,0.15); box-shadow: var(--glow-pink);
+  }
+  .detail-stats {
+    display: grid; grid-template-columns: repeat(6,1fr);
+    gap: 10px; padding: 16px 24px;
+  }
+  .detail-stat {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 4px; padding: 12px; text-align: center;
+  }
+  .detail-stat .label {
+    font-family: 'Orbitron', sans-serif; font-size: 8px;
+    color: var(--text-dim); letter-spacing: 2px; text-transform: uppercase;
+  }
+  .detail-stat .value {
+    font-family: 'Orbitron', sans-serif; font-size: 18px; font-weight: 700;
+    margin-top: 4px;
+  }
+  .chart-wrap {
+    margin: 0 24px 16px; background: var(--bg-card);
+    border: 1px solid var(--border); border-radius: 4px;
+    overflow: hidden; position: relative;
+  }
+  .chart-legend {
+    display: flex; gap: 16px; padding: 10px 16px;
+    border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex; align-items: center; gap: 6px; font-size: 11px;
+  }
+  .legend-swatch {
+    width: 20px; height: 3px; border-radius: 1px;
+  }
+  #chart-container { width: 100%; height: 500px; }
 </style>
 </head>
 <body>
 
-<div class="header">
-  <div>
-    <h1>CASCADE // NEURAL TERMINAL</h1>
-    <div class="sub">[4, 5, 8, 9, 13, 45] HARMONIC MOMENTUM</div>
+<!-- ═══ MAIN VIEW ═══ -->
+<div id="main-view">
+  <div class="header">
+    <div>
+      <h1 onclick="closeDetail()">CASCADE // NEURAL TERMINAL</h1>
+      <div class="sub">[4, 5, 8, 9, 13, 45] HARMONIC MOMENTUM</div>
+    </div>
+    <div style="text-align:right">
+      <div class="status" id="conn-status">INITIALIZING...</div>
+      <div style="color:var(--text-dim);font-size:11px;margin-top:4px" id="clock"></div>
+    </div>
   </div>
-  <div style="text-align:right">
-    <div class="status" id="conn-status">INITIALIZING...</div>
-    <div style="color:var(--text-dim);font-size:11px;margin-top:4px" id="clock"></div>
+
+  <div class="stats-grid">
+    <div class="stat-card">
+      <h3>Net Worth</h3>
+      <div class="stat-val val-cyan" id="equity">$10,000</div>
+      <div class="stat-sub" id="pnl-line">PnL: $0.00 (0.0%)</div>
+    </div>
+    <div class="stat-card">
+      <h3>Unrealized</h3>
+      <div class="stat-val" id="unrealized">$0.00</div>
+      <div class="stat-sub" id="dd-line">Max Drawdown: 0.0%</div>
+    </div>
+    <div class="stat-card">
+      <h3>Active Nodes</h3>
+      <div class="stat-val val-cyan" id="pos-count">0 / 10</div>
+      <div class="stat-sub" id="exposure-line">Network Load: 0%</div>
+    </div>
+    <div class="stat-card">
+      <h3>Executions</h3>
+      <div class="stat-val val-cyan" id="trade-count">0</div>
+      <div class="stat-sub" id="wr-line">W:0 L:0 HIT:0%</div>
+    </div>
+  </div>
+
+  <div class="section-title">ASSET NODES <span style="color:var(--text-dim);font-size:9px">// CLICK TO INSPECT</span></div>
+  <div class="coin-grid" id="coins-container">
+    <div class="coin-card"><div style="color:var(--text-dim)">Connecting to neural network...</div></div>
+  </div>
+
+  <div class="trades-section">
+    <div class="section-title">EXECUTION LOG</div>
+    <div class="trades-panel" id="trades-list">
+      <div style="color:var(--text-dim)">No executions recorded</div>
+    </div>
+  </div>
+
+  <div class="footer">
+    CASCADE HARMONIC ENGINE v1.0 // OOS SHARPE 0.842 // CALMAR 1.065 // 10-NODE VALIDATED
   </div>
 </div>
 
-<div class="stats-grid">
-  <div class="stat-card">
-    <h3>Net Worth</h3>
-    <div class="stat-val val-cyan" id="equity">$10,000</div>
-    <div class="stat-sub" id="pnl-line">PnL: $0.00 (0.0%)</div>
+<!-- ═══ COIN DETAIL OVERLAY ═══ -->
+<div class="overlay" id="coin-overlay">
+  <div class="detail-header">
+    <div>
+      <span class="detail-title" id="detail-sym" style="color:var(--neon-cyan)">BTC</span>
+      <span style="color:var(--text-mid);font-size:14px;margin-left:12px" id="detail-price">$0.00</span>
+      <span id="detail-badge" style="margin-left:12px"></span>
+    </div>
+    <div class="detail-close" onclick="closeDetail()">ESC // BACK</div>
   </div>
-  <div class="stat-card">
-    <h3>Unrealized</h3>
-    <div class="stat-val" id="unrealized">$0.00</div>
-    <div class="stat-sub" id="dd-line">Max Drawdown: 0.0%</div>
-  </div>
-  <div class="stat-card">
-    <h3>Active Nodes</h3>
-    <div class="stat-val val-cyan" id="pos-count">0 / 10</div>
-    <div class="stat-sub" id="exposure-line">Network Load: 0%</div>
-  </div>
-  <div class="stat-card">
-    <h3>Executions</h3>
-    <div class="stat-val val-cyan" id="trade-count">0</div>
-    <div class="stat-sub" id="wr-line">W:0 L:0 HIT:0%</div>
-  </div>
-</div>
 
-<div class="section-title">ASSET NODES</div>
-<div class="coin-grid" id="coins-container">
-  <div class="coin-card"><div style="color:var(--text-dim)">Connecting to neural network...</div></div>
-</div>
+  <div class="detail-stats" id="detail-mom-dots"></div>
 
-<div class="trades-section">
-  <div class="section-title">EXECUTION LOG</div>
-  <div class="trades-panel" id="trades-list">
-    <div style="color:var(--text-dim)">No executions recorded</div>
+  <div class="chart-wrap">
+    <div class="chart-legend" id="chart-legend"></div>
+    <div id="chart-container"></div>
   </div>
-</div>
-
-<div class="footer">
-  CASCADE HARMONIC ENGINE v1.0 // OOS SHARPE 0.842 // CALMAR 1.065 // 10-NODE VALIDATED
 </div>
 
 <script>
 const PERIODS = [4, 5, 8, 9, 13, 45];
+const PERIOD_COLORS = {
+  4:  '#00fff9',  // cyan
+  5:  '#39ff14',  // green
+  8:  '#ffe600',  // yellow
+  9:  '#ff6a00',  // orange
+  13: '#ff2d6a',  // pink
+  45: '#bf00ff',  // purple
+};
 const COIN_COLORS = {
   BTC:'#f7931a', ETH:'#627eea', SOL:'#9945ff', BNB:'#f3ba2f', XRP:'#00aae4',
   DOGE:'#c2a633', AVAX:'#e84142', ADA:'#0033ad', LINK:'#2a5ada', DOT:'#e6007a'
 };
+
 const socket = io();
+let lastState = {};
+let chart = null;
+let candleSeries = null;
+let momentumLines = {};
 
 socket.on('connect', () => {
   const el = document.getElementById('conn-status');
-  el.textContent = 'ONLINE';
-  el.className = 'status status-live pulse';
+  el.textContent = 'ONLINE'; el.className = 'status status-live pulse';
 });
 socket.on('disconnect', () => {
   const el = document.getElementById('conn-status');
-  el.textContent = 'DISCONNECTED';
-  el.className = 'status status-dead';
+  el.textContent = 'DISCONNECTED'; el.className = 'status status-dead';
 });
 
 socket.on('state_update', (data) => {
   if (!data || !data.symbols) return;
-
+  lastState = data;
   document.getElementById('clock').textContent = data.timestamp || '';
 
-  // Equity
-  const eq = (data.equity || 10000) + (data.unrealized || 0);
-  const bal = data.balance || 10000;
+  const eq = (data.equity||10000) + (data.unrealized||0);
+  const bal = data.balance||10000;
   const pnl = eq - bal;
-  const pnlPct = (pnl / bal * 100).toFixed(1);
+  const pnlPct = (pnl/bal*100).toFixed(1);
   const eqEl = document.getElementById('equity');
-  eqEl.textContent = '$' + eq.toLocaleString('en-US', {maximumFractionDigits:0});
-  eqEl.className = 'stat-val ' + (pnl >= 0 ? 'val-green' : 'val-red');
-  document.getElementById('pnl-line').textContent =
-    `PnL: ${pnl>=0?'+':''}$${pnl.toFixed(0)} (${pnl>=0?'+':''}${pnlPct}%)`;
+  eqEl.textContent = '$' + eq.toLocaleString('en-US',{maximumFractionDigits:0});
+  eqEl.className = 'stat-val ' + (pnl>=0?'val-green':'val-red');
+  document.getElementById('pnl-line').textContent = `PnL: ${pnl>=0?'+':''}$${pnl.toFixed(0)} (${pnl>=0?'+':''}${pnlPct}%)`;
 
-  // Unrealized
-  const ur = data.unrealized || 0;
+  const ur = data.unrealized||0;
   const urEl = document.getElementById('unrealized');
   urEl.textContent = `${ur>=0?'+':''}$${ur.toFixed(0)}`;
-  urEl.className = 'stat-val ' + (ur >= 0 ? 'val-green' : 'val-red');
+  urEl.className = 'stat-val ' + (ur>=0?'val-green':'val-red');
   document.getElementById('dd-line').textContent = `Max Drawdown: ${(data.max_drawdown||0).toFixed(1)}%`;
 
-  // Positions
-  const positions = data.positions || {};
+  const positions = data.positions||{};
   const nPos = Object.keys(positions).length;
   const nSym = data.symbols.length;
   document.getElementById('pos-count').textContent = `${nPos} / ${nSym}`;
   document.getElementById('exposure-line').textContent = `Network Load: ${(nPos/nSym*100).toFixed(0)}%`;
 
-  // Trades
-  const trades = data.trades || [];
-  const wins = trades.filter(t => t.pnl > 0).length;
-  const losses = trades.filter(t => t.pnl <= 0).length;
-  const wr = trades.length > 0 ? (wins/trades.length*100).toFixed(0) : 0;
+  const trades = data.trades||[];
+  const wins = trades.filter(t=>t.pnl>0).length;
+  const losses = trades.filter(t=>t.pnl<=0).length;
+  const wr = trades.length>0?(wins/trades.length*100).toFixed(0):0;
   document.getElementById('trade-count').textContent = trades.length;
   document.getElementById('wr-line').textContent = `W:${wins} L:${losses} HIT:${wr}%`;
 
   // Coin cards
-  const alignment = data.alignment || {};
-  const prices = data.prices || {};
+  const alignment = data.alignment||{};
+  const prices = data.prices||{};
   let html = '';
-
   data.symbols.forEach(sym => {
-    const a = alignment[sym] || {};
-    const moms = a.momentums || {};
-    const align = a.alignment || 0;
-    const price = prices[sym] || 0;
+    const a = alignment[sym]||{};
+    const moms = a.momentums||{};
+    const align = a.alignment||0;
+    const price = prices[sym]||0;
     const pos = positions[sym];
     const inPos = !!pos;
-
-    const cardClass = inPos ? 'active' : (align === 6 ? 'ready' : '');
-
-    // Badge
+    const cardClass = inPos?'active':(align===6?'ready':'');
     let badge = '';
-    if (inPos) {
-      const pv = pos.pnl || 0;
-      badge = `<span class="badge badge-long">${pv>=0?'+':''}$${pv.toFixed(0)}</span>`;
-    } else if (align === 6) {
-      badge = '<span class="badge badge-ready">READY</span>';
-    } else {
-      badge = '<span class="badge badge-flat">IDLE</span>';
-    }
-
-    // Alignment color
+    if (inPos) { const pv=pos.pnl||0; badge=`<span class="badge badge-long">${pv>=0?'+':''}$${pv.toFixed(0)}</span>`; }
+    else if (align===6) badge='<span class="badge badge-ready">READY</span>';
+    else badge='<span class="badge badge-flat">IDLE</span>';
     let alignClass = 'val-red';
-    if (align === 6) alignClass = 'val-green';
-    else if (align >= 4) alignClass = 'val-yellow';
-    else if (align >= 2) alignClass = 'val-cyan';
-
-    // Momentum dots
+    if (align===6) alignClass='val-green'; else if (align>=4) alignClass='val-yellow'; else if (align>=2) alignClass='val-cyan';
     let dots = '';
     PERIODS.forEach(p => {
-      const on = moms[String(p)] || false;
-      dots += `<div class="mom-dot ${on ? 'mom-on' : 'mom-off'}">
-        <span>${p}d</span>
-      </div>`;
+      const on = moms[String(p)]||false;
+      dots += `<div class="mom-dot ${on?'mom-on':'mom-off'}"><span>${p}d</span></div>`;
     });
-
     html += `
-      <div class="coin-card ${cardClass}">
+      <div class="coin-card ${cardClass}" onclick="openDetail('${sym}')">
         <div class="coin-header">
           <div>
             <span class="coin-sym" style="color:${COIN_COLORS[sym]||'var(--neon-cyan)'}">${sym}</span>
@@ -521,26 +468,200 @@ socket.on('state_update', (data) => {
           </div>
         </div>
         <div class="mom-row">${dots}</div>
-        ${inPos ? `<div class="pos-info">ENTRY $${pos.entry.toLocaleString()} // QTY ${pos.qty.toFixed(6)}</div>` : ''}
+        ${inPos?`<div class="pos-info">ENTRY $${pos.entry.toLocaleString()} // QTY ${pos.qty.toFixed(6)}</div>`:''}
       </div>`;
   });
-
   document.getElementById('coins-container').innerHTML = html;
 
-  // Trade log
+  // Trades
   let trHtml = '';
   trades.slice(-15).reverse().forEach(t => {
-    const cls = t.pnl > 0 ? 'trade-pnl-pos' : 'trade-pnl-neg';
-    const ts = t.exit_time ? new Date(t.exit_time * 1000).toLocaleDateString() : '';
+    const cls = t.pnl>0?'trade-pnl-pos':'trade-pnl-neg';
+    const ts = t.exit_time?new Date(t.exit_time*1000).toLocaleDateString():'';
     trHtml += `<div class="trade-row">
-      <span class="trade-sym">${t.symbol}</span>
-      <span>${ts}</span>
+      <span class="trade-sym">${t.symbol}</span><span>${ts}</span>
       <span class="${cls}">${t.pnl>=0?'+':''}$${t.pnl.toFixed(2)} (${t.pnl_pct.toFixed(1)}%)</span>
-      <span class="trade-reason">${t.reason || ''}</span>
+      <span class="trade-reason">${t.reason||''}</span>
     </div>`;
   });
-  document.getElementById('trades-list').innerHTML = trHtml || '<div style="color:var(--text-dim)">No executions recorded</div>';
+  document.getElementById('trades-list').innerHTML = trHtml||'<div style="color:var(--text-dim)">No executions recorded</div>';
 });
+
+// ══════════════════════════════════════════════
+// COIN DETAIL VIEW
+// ══════════════════════════════════════════════
+
+async function openDetail(sym) {
+  const overlay = document.getElementById('coin-overlay');
+  overlay.classList.add('show');
+
+  const color = COIN_COLORS[sym] || '#00fff9';
+  document.getElementById('detail-sym').textContent = sym;
+  document.getElementById('detail-sym').style.color = color;
+
+  const prices = lastState.prices || {};
+  document.getElementById('detail-price').textContent = `$${(prices[sym]||0).toLocaleString('en-US',{maximumFractionDigits:2})}`;
+
+  // Momentum dots for detail view
+  const a = (lastState.alignment||{})[sym] || {};
+  const moms = a.momentums || {};
+  const align = a.alignment || 0;
+  let dotsHtml = '';
+  PERIODS.forEach(p => {
+    const on = moms[String(p)] || false;
+    const pColor = PERIOD_COLORS[p];
+    dotsHtml += `<div class="detail-stat">
+      <div class="label" style="color:${pColor}">${p} DAY</div>
+      <div class="value" style="color:${on?'var(--neon-green)':'var(--neon-pink)'}">
+        ${on ? 'BULL' : 'BEAR'}
+      </div>
+    </div>`;
+  });
+  document.getElementById('detail-mom-dots').innerHTML = dotsHtml;
+
+  // Badge
+  const pos = (lastState.positions||{})[sym];
+  if (pos) {
+    const pv = pos.pnl||0;
+    document.getElementById('detail-badge').innerHTML = `<span class="badge badge-long">LONG ${pv>=0?'+':''}$${pv.toFixed(0)}</span>`;
+  } else if (align===6) {
+    document.getElementById('detail-badge').innerHTML = '<span class="badge badge-ready">READY</span>';
+  } else {
+    document.getElementById('detail-badge').innerHTML = `<span class="badge badge-flat">${align}/6</span>`;
+  }
+
+  // Build chart legend
+  let legendHtml = '<div class="legend-item"><div class="legend-swatch" style="background:#c8ddf0"></div>Price</div>';
+  PERIODS.forEach(p => {
+    legendHtml += `<div class="legend-item"><div class="legend-swatch" style="background:${PERIOD_COLORS[p]}"></div>${p}d ref</div>`;
+  });
+  document.getElementById('chart-legend').innerHTML = legendHtml;
+
+  // Fetch OHLCV from Binance
+  await loadChart(sym);
+}
+
+function closeDetail() {
+  document.getElementById('coin-overlay').classList.remove('show');
+  if (chart) { chart.remove(); chart = null; candleSeries = null; momentumLines = {}; }
+}
+
+// ESC key
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+
+async function loadChart(sym) {
+  const container = document.getElementById('chart-container');
+  container.innerHTML = '';
+
+  // Create chart
+  chart = LightweightCharts.createChart(container, {
+    width: container.clientWidth,
+    height: 500,
+    layout: {
+      background: { type: 'solid', color: '#0d1321' },
+      textColor: '#7b98b8',
+      fontFamily: 'Share Tech Mono',
+    },
+    grid: {
+      vertLines: { color: '#111d30' },
+      horzLines: { color: '#111d30' },
+    },
+    crosshair: {
+      mode: LightweightCharts.CrosshairMode.Normal,
+      vertLine: { color: '#00fff940', labelBackgroundColor: '#0d1321' },
+      horzLine: { color: '#00fff940', labelBackgroundColor: '#0d1321' },
+    },
+    timeScale: {
+      borderColor: '#1a2744',
+      timeVisible: false,
+    },
+    rightPriceScale: { borderColor: '#1a2744' },
+  });
+
+  // Candlestick series
+  candleSeries = chart.addCandlestickSeries({
+    upColor: '#39ff14',
+    downColor: '#ff2d6a',
+    borderUpColor: '#39ff14',
+    borderDownColor: '#ff2d6a',
+    wickUpColor: '#39ff1480',
+    wickDownColor: '#ff2d6a80',
+  });
+
+  // Fetch 180 days of daily data from Binance
+  const binanceSym = sym + 'USDT';
+  const endTime = Date.now();
+  const startTime = endTime - 180 * 86400000;
+
+  try {
+    const url = `https://api.binance.com/api/v3/klines?symbol=${binanceSym}&interval=1d&startTime=${startTime}&endTime=${endTime}&limit=1000`;
+    const resp = await fetch(url);
+    const klines = await resp.json();
+
+    const candles = klines.map(k => ({
+      time: Math.floor(k[0] / 1000),  // unix seconds
+      open: parseFloat(k[1]),
+      high: parseFloat(k[2]),
+      low: parseFloat(k[3]),
+      close: parseFloat(k[4]),
+    }));
+
+    candleSeries.setData(candles);
+
+    // Add momentum reference lines: for each period, plot close[N bars ago] as a line
+    PERIODS.forEach(period => {
+      const lineData = [];
+      for (let i = period; i < candles.length; i++) {
+        lineData.push({
+          time: candles[i].time,
+          value: candles[i - period].close,
+        });
+      }
+
+      const lineSeries = chart.addLineSeries({
+        color: PERIOD_COLORS[period],
+        lineWidth: 1,
+        lineStyle: period >= 13 ? LightweightCharts.LineStyle.Dashed : LightweightCharts.LineStyle.Solid,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+        title: `${period}d`,
+      });
+      lineSeries.setData(lineData);
+      momentumLines[period] = lineSeries;
+    });
+
+    // Add entry marker if in position
+    const pos = (lastState.positions||{})[sym];
+    if (pos) {
+      const entryTime = Math.floor((pos.entry_time || Date.now()/1000));
+      // Find nearest candle
+      let nearestCandle = candles[candles.length-1];
+      for (const c of candles) {
+        if (c.time >= entryTime) { nearestCandle = c; break; }
+      }
+      candleSeries.setMarkers([{
+        time: nearestCandle.time,
+        position: 'belowBar',
+        color: '#39ff14',
+        shape: 'arrowUp',
+        text: `ENTRY $${pos.entry.toLocaleString()}`,
+      }]);
+    }
+
+    chart.timeScale().fitContent();
+  } catch (err) {
+    container.innerHTML = `<div style="padding:40px;color:var(--neon-pink);text-align:center">
+      CHART DATA UNAVAILABLE<br><span style="color:var(--text-dim);font-size:11px">${err.message}</span>
+    </div>`;
+  }
+
+  // Resize handler
+  const ro = new ResizeObserver(() => {
+    if (chart) chart.applyOptions({ width: container.clientWidth });
+  });
+  ro.observe(container);
+}
 
 // Clock
 setInterval(() => {
