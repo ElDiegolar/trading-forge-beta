@@ -1,7 +1,7 @@
 {
   "bot": "cascade",
   "strategy": "[4,5,8,9,13,45] Harmonic Momentum Cascade",
-  "timestamp": "2026-04-05 00:54:28",
+  "timestamp": "2026-04-05 01:04:40",
   "symbols": [
     "BTC",
     "ETH",
@@ -10,9 +10,7 @@
     "XRP",
     "DOGE",
     "AVAX",
-    "ADA",
-    "LINK",
-    "DOT"
+    "ADA"
   ],
   "equity": 10000.0,
   "balance": 10000.0,
@@ -81,12 +79,12 @@
       "in_position": false
     },
     "DOGE": {
-      "alignment": 4,
+      "alignment": 3,
       "momentums": {
         "4": false,
         "5": true,
         "8": true,
-        "9": true,
+        "9": false,
         "13": true,
         "45": false
       },
@@ -115,43 +113,17 @@
         "45": false
       },
       "in_position": false
-    },
-    "LINK": {
-      "alignment": 4,
-      "momentums": {
-        "4": false,
-        "5": true,
-        "8": true,
-        "9": false,
-        "13": true,
-        "45": true
-      },
-      "in_position": false
-    },
-    "DOT": {
-      "alignment": 1,
-      "momentums": {
-        "4": false,
-        "5": true,
-        "8": false,
-        "9": false,
-        "13": false,
-        "45": false
-      },
-      "in_position": false
     }
   },
   "prices": {
-    "BTC": 67378.27,
-    "ETH": 2068.7,
-    "SOL": 80.97,
-    "BNB": 594.12,
-    "XRP": 1.3171,
-    "DOGE": 0.09207,
-    "AVAX": 8.99,
-    "ADA": 0.2479,
-    "LINK": 8.71,
-    "DOT": 1.25
+    "BTC": 67367.8,
+    "ETH": 2067.8,
+    "SOL": 80.88,
+    "BNB": 593.97,
+    "XRP": 1.3154,
+    "DOGE": 0.092,
+    "AVAX": 8.97,
+    "ADA": 0.2477
   },
   "trades": []
 }
