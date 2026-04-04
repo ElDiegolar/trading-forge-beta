@@ -882,3 +882,10 @@ Traceback (most recent call last):
   File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
     print(f"{'─'*60}")
 OSError: [Errno 22] Invalid argument
+2026-04-05 00:56:34,371 [ERROR] ml_live: Loop error: [Errno 22] Invalid argument
+Traceback (most recent call last):
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 495, in run
+    self._print_status()
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
+    print(f"{'─'*60}")
+OSError: [Errno 22] Invalid argument
