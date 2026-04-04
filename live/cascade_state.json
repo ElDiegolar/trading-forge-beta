@@ -1,7 +1,7 @@
 {
   "bot": "cascade",
   "strategy": "[4,5,8,9,13,45] Harmonic Momentum Cascade",
-  "timestamp": "2026-04-04 23:26:36",
+  "timestamp": "2026-04-05 00:54:28",
   "symbols": [
     "BTC",
     "ETH",
@@ -81,12 +81,12 @@
       "in_position": false
     },
     "DOGE": {
-      "alignment": 3,
+      "alignment": 4,
       "momentums": {
         "4": false,
         "5": true,
         "8": true,
-        "9": false,
+        "9": true,
         "13": true,
         "45": false
       },
@@ -142,16 +142,16 @@
     }
   },
   "prices": {
-    "BTC": 67257.49,
-    "ETH": 2065.65,
-    "SOL": 80.9,
-    "BNB": 594.16,
-    "XRP": 1.3161,
-    "DOGE": 0.09211,
+    "BTC": 67378.27,
+    "ETH": 2068.7,
+    "SOL": 80.97,
+    "BNB": 594.12,
+    "XRP": 1.3171,
+    "DOGE": 0.09207,
     "AVAX": 8.99,
-    "ADA": 0.2475,
-    "LINK": 8.7,
-    "DOT": 1.251
+    "ADA": 0.2479,
+    "LINK": 8.71,
+    "DOT": 1.25
   },
   "trades": []
 }
