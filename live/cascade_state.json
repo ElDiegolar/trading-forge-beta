@@ -1,0 +1,157 @@
+{
+  "bot": "cascade",
+  "strategy": "[4,5,8,9,13,45] Harmonic Momentum Cascade",
+  "timestamp": "2026-04-04 23:26:36",
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "BNB",
+    "XRP",
+    "DOGE",
+    "AVAX",
+    "ADA",
+    "LINK",
+    "DOT"
+  ],
+  "equity": 10000.0,
+  "balance": 10000.0,
+  "unrealized": 0.0,
+  "max_drawdown": 0.0,
+  "positions": {},
+  "alignment": {
+    "BTC": {
+      "alignment": 3,
+      "momentums": {
+        "4": false,
+        "5": true,
+        "8": true,
+        "9": false,
+        "13": false,
+        "45": true
+      },
+      "in_position": false
+    },
+    "ETH": {
+      "alignment": 5,
+      "momentums": {
+        "4": false,
+        "5": true,
+        "8": true,
+        "9": true,
+        "13": true,
+        "45": true
+      },
+      "in_position": false
+    },
+    "SOL": {
+      "alignment": 0,
+      "momentums": {
+        "4": false,
+        "5": false,
+        "8": false,
+        "9": false,
+        "13": false,
+        "45": false
+      },
+      "in_position": false
+    },
+    "BNB": {
+      "alignment": 0,
+      "momentums": {
+        "4": false,
+        "5": false,
+        "8": false,
+        "9": false,
+        "13": false,
+        "45": false
+      },
+      "in_position": false
+    },
+    "XRP": {
+      "alignment": 0,
+      "momentums": {
+        "4": false,
+        "5": false,
+        "8": false,
+        "9": false,
+        "13": false,
+        "45": false
+      },
+      "in_position": false
+    },
+    "DOGE": {
+      "alignment": 3,
+      "momentums": {
+        "4": false,
+        "5": true,
+        "8": true,
+        "9": false,
+        "13": true,
+        "45": false
+      },
+      "in_position": false
+    },
+    "AVAX": {
+      "alignment": 4,
+      "momentums": {
+        "4": true,
+        "5": true,
+        "8": true,
+        "9": false,
+        "13": false,
+        "45": true
+      },
+      "in_position": false
+    },
+    "ADA": {
+      "alignment": 3,
+      "momentums": {
+        "4": true,
+        "5": true,
+        "8": true,
+        "9": false,
+        "13": false,
+        "45": false
+      },
+      "in_position": false
+    },
+    "LINK": {
+      "alignment": 4,
+      "momentums": {
+        "4": false,
+        "5": true,
+        "8": true,
+        "9": false,
+        "13": true,
+        "45": true
+      },
+      "in_position": false
+    },
+    "DOT": {
+      "alignment": 1,
+      "momentums": {
+        "4": false,
+        "5": true,
+        "8": false,
+        "9": false,
+        "13": false,
+        "45": false
+      },
+      "in_position": false
+    }
+  },
+  "prices": {
+    "BTC": 67257.49,
+    "ETH": 2065.65,
+    "SOL": 80.9,
+    "BNB": 594.16,
+    "XRP": 1.3161,
+    "DOGE": 0.09211,
+    "AVAX": 8.99,
+    "ADA": 0.2475,
+    "LINK": 8.7,
+    "DOT": 1.251
+  },
+  "trades": []
+}

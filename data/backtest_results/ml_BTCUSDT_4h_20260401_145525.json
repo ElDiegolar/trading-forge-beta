@@ -1,0 +1,83 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "4h",
+  "days": 1825,
+  "bars": 10950,
+  "total_time_sec": 82.93,
+  "features": 72,
+  "folds": 80,
+  "ml": {
+    "return": 265.9118,
+    "ann_ret": 29.624,
+    "dd": 19.0723,
+    "sharpe": 0.9813,
+    "sortino": 1.4533,
+    "wr": 51.6865,
+    "trades": 34.0,
+    "pf": 1.1494
+  },
+  "best_technical": {
+    "strategy": "SMA(10/200)",
+    "return": 191.9218,
+    "ann_ret": 23.8973,
+    "dd": 35.3623,
+    "sharpe": 0.6885,
+    "sortino": 1.0071,
+    "wr": 50.7437,
+    "trades": 116.0,
+    "pf": 1.0825
+  },
+  "ensemble": {
+    "return": 566.0865,
+    "ann_ret": 46.1239,
+    "dd": 24.0895,
+    "sharpe": 1.189,
+    "sortino": 1.7788,
+    "wr": 51.1891,
+    "trades": 116.0,
+    "pf": 1.1361
+  },
+  "buy_hold_return_pct": 16.53,
+  "top_features": [
+    {
+      "name": "volatility_50",
+      "importance": 0.0389
+    },
+    {
+      "name": "atr_norm_14",
+      "importance": 0.0337
+    },
+    {
+      "name": "geo_kp_max",
+      "importance": 0.0296
+    },
+    {
+      "name": "sma_ratio_100",
+      "importance": 0.0287
+    },
+    {
+      "name": "volatility_10",
+      "importance": 0.0252
+    },
+    {
+      "name": "geo_ap_sma_7d",
+      "importance": 0.0251
+    },
+    {
+      "name": "ret_50",
+      "importance": 0.0248
+    },
+    {
+      "name": "range_position_100",
+      "importance": 0.0246
+    },
+    {
+      "name": "geo_ap",
+      "importance": 0.0245
+    },
+    {
+      "name": "em_radiation",
+      "importance": 0.0245
+    }
+  ]
+}

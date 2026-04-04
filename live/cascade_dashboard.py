@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+"""
+CASCADE NEURAL TERMINAL -- Cyberpunk Trading Dashboard
+======================================================
+Reads cascade_state.json and serves a neon-soaked cyberpunk UI at localhost:5050.
+
+Usage:
+  python cascade_dashboard.py                  # http://localhost:5050
+  python cascade_dashboard.py --port 5050
+"""
+import argparse
+import json
+import logging
+import sys
+import time
+import threading
+from datetime import datetime
+from pathlib import Path
+
+from flask import Flask, render_template_string, jsonify
+from flask_cors import CORS
+from flask_socketio import SocketIO
+
+log = logging.getLogger("cascade_dash")
+
+app = Flask(__name__)
+CORS(app)
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
+
+STATE_FILE = Path(__file__).parent / "cascade_state.json"
+TRADE_FILE = Path(__file__).parent / "cascade_trades.json"
+
+_state = {}
+
+
+def _read_state():
+    global _state
+    if STATE_FILE.exists():
+        try:
+            _state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    if TRADE_FILE.exists() and "trades" not in _state:
+        try:
+            _state["trades"] = json.loads(TRADE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+
+
+def _state_loop():
+    while True:
+        try:
+            _read_state()
+            socketio.emit("state_update", _state)
+        except Exception as e:
+            log.debug(f"State loop error: {e}")
+        time.sleep(5)
+
+
+DASHBOARD_HTML = r"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CASCADE // NEURAL TERMINAL</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --neon-cyan: #00fff9;
+    --neon-pink: #ff2d6a;
+    --neon-green: #39ff14;
+    --neon-yellow: #ffe600;
+    --neon-purple: #bf00ff;
+    --neon-orange: #ff6a00;
+    --bg-deep: #050810;
+    --bg-panel: #0a0f1a;
+    --bg-card: #0d1321;
+    --border: #1a2744;
+    --text-dim: #3d5a80;
+    --text-mid: #7b98b8;
+    --text-bright: #c8ddf0;
+    --glow-cyan: 0 0 10px rgba(0,255,249,0.3), 0 0 40px rgba(0,255,249,0.1);
+    --glow-pink: 0 0 10px rgba(255,45,106,0.3), 0 0 40px rgba(255,45,106,0.1);
+    --glow-green: 0 0 10px rgba(57,255,20,0.3), 0 0 40px rgba(57,255,20,0.1);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text-bright);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,255,249,0.015) 2px,
+      rgba(0,255,249,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* Header */
+  .header {
+    background: linear-gradient(180deg, #0d1321 0%, #050810 100%);
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--neon-cyan);
+    box-shadow: var(--glow-cyan);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+  }
+  .header::before {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+  }
+  .header h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 22px;
+    color: var(--neon-cyan);
+    text-shadow: var(--glow-cyan);
+    letter-spacing: 4px;
+  }
+  .header .sub {
+    font-size: 11px;
+    color: var(--neon-pink);
+    text-shadow: var(--glow-pink);
+    letter-spacing: 2px;
+    margin-top: 2px;
+  }
+  .header .status {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+  .status-live { color: var(--neon-green); text-shadow: var(--glow-green); }
+  .status-dead { color: var(--neon-pink); text-shadow: var(--glow-pink); }
+
+  /* Stats grid */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    padding: 16px 24px;
+  }
+  .stat-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple));
+  }
+  .stat-card h3 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    margin-bottom: 8px;
+  }
+  .stat-val {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 26px;
+    font-weight: 700;
+  }
+  .stat-sub { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
+  .val-green { color: var(--neon-green); text-shadow: var(--glow-green); }
+  .val-red { color: var(--neon-pink); text-shadow: var(--glow-pink); }
+  .val-cyan { color: var(--neon-cyan); text-shadow: var(--glow-cyan); }
+  .val-yellow { color: var(--neon-yellow); }
+
+  /* Coin grid */
+  .section-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    color: var(--neon-cyan);
+    text-shadow: var(--glow-cyan);
+    letter-spacing: 3px;
+    padding: 0 24px 8px;
+    text-transform: uppercase;
+  }
+  .coin-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 10px;
+    padding: 0 24px 16px;
+  }
+  .coin-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px 16px;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+  .coin-card.active {
+    border-color: var(--neon-green);
+    box-shadow: var(--glow-green);
+  }
+  .coin-card.ready {
+    border-color: var(--neon-yellow);
+    box-shadow: 0 0 10px rgba(255,230,0,0.15);
+  }
+  .coin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .coin-sym {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--neon-cyan);
+    text-shadow: var(--glow-cyan);
+  }
+  .coin-price { color: var(--text-mid); font-size: 13px; }
+  .align-score {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 20px;
+    font-weight: 900;
+  }
+
+  /* Momentum dots */
+  .mom-row {
+    display: flex;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  .mom-dot {
+    flex: 1;
+    height: 32px;
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: bold;
+    transition: all 0.3s;
+  }
+  .mom-on {
+    background: rgba(57,255,20,0.15);
+    border: 1px solid var(--neon-green);
+    color: var(--neon-green);
+    box-shadow: inset 0 0 8px rgba(57,255,20,0.2);
+  }
+  .mom-off {
+    background: rgba(255,45,106,0.05);
+    border: 1px solid #1a1a2e;
+    color: #3a3a5c;
+  }
+  .mom-label { font-size: 8px; opacity: 0.7; }
+
+  /* Badges */
+  .badge {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 2px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .badge-long {
+    background: rgba(57,255,20,0.15);
+    color: var(--neon-green);
+    border: 1px solid var(--neon-green);
+    text-shadow: var(--glow-green);
+  }
+  .badge-flat {
+    background: rgba(61,90,128,0.1);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .badge-ready {
+    background: rgba(255,230,0,0.1);
+    color: var(--neon-yellow);
+    border: 1px solid var(--neon-yellow);
+  }
+  .pos-info { font-size: 11px; color: var(--text-dim); margin-top: 6px; }
+
+  /* Trades */
+  .trades-section { padding: 0 24px 24px; }
+  .trades-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px;
+    max-height: 250px;
+    overflow-y: auto;
+  }
+  .trade-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid #111827;
+    font-size: 12px;
+  }
+  .trade-row:last-child { border: none; }
+  .trade-sym { color: var(--neon-cyan); font-weight: bold; }
+  .trade-pnl-pos { color: var(--neon-green); }
+  .trade-pnl-neg { color: var(--neon-pink); }
+  .trade-reason { color: var(--text-dim); font-size: 10px; }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    padding: 12px;
+    color: var(--text-dim);
+    font-size: 10px;
+    letter-spacing: 2px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg-deep); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--neon-cyan); }
+
+  /* Pulse animation */
+  @keyframes pulse-glow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+  .pulse { animation: pulse-glow 2s ease-in-out infinite; }
+
+  @keyframes scan {
+    0% { transform: translateY(-100%); }
+    100% { transform: translateY(100vh); }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>CASCADE // NEURAL TERMINAL</h1>
+    <div class="sub">[4, 5, 8, 9, 13, 45] HARMONIC MOMENTUM</div>
+  </div>
+  <div style="text-align:right">
+    <div class="status" id="conn-status">INITIALIZING...</div>
+    <div style="color:var(--text-dim);font-size:11px;margin-top:4px" id="clock"></div>
+  </div>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <h3>Net Worth</h3>
+    <div class="stat-val val-cyan" id="equity">$10,000</div>
+    <div class="stat-sub" id="pnl-line">PnL: $0.00 (0.0%)</div>
+  </div>
+  <div class="stat-card">
+    <h3>Unrealized</h3>
+    <div class="stat-val" id="unrealized">$0.00</div>
+    <div class="stat-sub" id="dd-line">Max Drawdown: 0.0%</div>
+  </div>
+  <div class="stat-card">
+    <h3>Active Nodes</h3>
+    <div class="stat-val val-cyan" id="pos-count">0 / 10</div>
+    <div class="stat-sub" id="exposure-line">Network Load: 0%</div>
+  </div>
+  <div class="stat-card">
+    <h3>Executions</h3>
+    <div class="stat-val val-cyan" id="trade-count">0</div>
+    <div class="stat-sub" id="wr-line">W:0 L:0 HIT:0%</div>
+  </div>
+</div>
+
+<div class="section-title">ASSET NODES</div>
+<div class="coin-grid" id="coins-container">
+  <div class="coin-card"><div style="color:var(--text-dim)">Connecting to neural network...</div></div>
+</div>
+
+<div class="trades-section">
+  <div class="section-title">EXECUTION LOG</div>
+  <div class="trades-panel" id="trades-list">
+    <div style="color:var(--text-dim)">No executions recorded</div>
+  </div>
+</div>
+
+<div class="footer">
+  CASCADE HARMONIC ENGINE v1.0 // OOS SHARPE 0.842 // CALMAR 1.065 // 10-NODE VALIDATED
+</div>
+
+<script>
+const PERIODS = [4, 5, 8, 9, 13, 45];
+const COIN_COLORS = {
+  BTC:'#f7931a', ETH:'#627eea', SOL:'#9945ff', BNB:'#f3ba2f', XRP:'#00aae4',
+  DOGE:'#c2a633', AVAX:'#e84142', ADA:'#0033ad', LINK:'#2a5ada', DOT:'#e6007a'
+};
+const socket = io();
+
+socket.on('connect', () => {
+  const el = document.getElementById('conn-status');
+  el.textContent = 'ONLINE';
+  el.className = 'status status-live pulse';
+});
+socket.on('disconnect', () => {
+  const el = document.getElementById('conn-status');
+  el.textContent = 'DISCONNECTED';
+  el.className = 'status status-dead';
+});
+
+socket.on('state_update', (data) => {
+  if (!data || !data.symbols) return;
+
+  document.getElementById('clock').textContent = data.timestamp || '';
+
+  // Equity
+  const eq = (data.equity || 10000) + (data.unrealized || 0);
+  const bal = data.balance || 10000;
+  const pnl = eq - bal;
+  const pnlPct = (pnl / bal * 100).toFixed(1);
+  const eqEl = document.getElementById('equity');
+  eqEl.textContent = '$' + eq.toLocaleString('en-US', {maximumFractionDigits:0});
+  eqEl.className = 'stat-val ' + (pnl >= 0 ? 'val-green' : 'val-red');
+  document.getElementById('pnl-line').textContent =
+    `PnL: ${pnl>=0?'+':''}$${pnl.toFixed(0)} (${pnl>=0?'+':''}${pnlPct}%)`;
+
+  // Unrealized
+  const ur = data.unrealized || 0;
+  const urEl = document.getElementById('unrealized');
+  urEl.textContent = `${ur>=0?'+':''}$${ur.toFixed(0)}`;
+  urEl.className = 'stat-val ' + (ur >= 0 ? 'val-green' : 'val-red');
+  document.getElementById('dd-line').textContent = `Max Drawdown: ${(data.max_drawdown||0).toFixed(1)}%`;
+
+  // Positions
+  const positions = data.positions || {};
+  const nPos = Object.keys(positions).length;
+  const nSym = data.symbols.length;
+  document.getElementById('pos-count').textContent = `${nPos} / ${nSym}`;
+  document.getElementById('exposure-line').textContent = `Network Load: ${(nPos/nSym*100).toFixed(0)}%`;
+
+  // Trades
+  const trades = data.trades || [];
+  const wins = trades.filter(t => t.pnl > 0).length;
+  const losses = trades.filter(t => t.pnl <= 0).length;
+  const wr = trades.length > 0 ? (wins/trades.length*100).toFixed(0) : 0;
+  document.getElementById('trade-count').textContent = trades.length;
+  document.getElementById('wr-line').textContent = `W:${wins} L:${losses} HIT:${wr}%`;
+
+  // Coin cards
+  const alignment = data.alignment || {};
+  const prices = data.prices || {};
+  let html = '';
+
+  data.symbols.forEach(sym => {
+    const a = alignment[sym] || {};
+    const moms = a.momentums || {};
+    const align = a.alignment || 0;
+    const price = prices[sym] || 0;
+    const pos = positions[sym];
+    const inPos = !!pos;
+
+    const cardClass = inPos ? 'active' : (align === 6 ? 'ready' : '');
+
+    // Badge
+    let badge = '';
+    if (inPos) {
+      const pv = pos.pnl || 0;
+      badge = `<span class="badge badge-long">${pv>=0?'+':''}$${pv.toFixed(0)}</span>`;
+    } else if (align === 6) {
+      badge = '<span class="badge badge-ready">READY</span>';
+    } else {
+      badge = '<span class="badge badge-flat">IDLE</span>';
+    }
+
+    // Alignment color
+    let alignClass = 'val-red';
+    if (align === 6) alignClass = 'val-green';
+    else if (align >= 4) alignClass = 'val-yellow';
+    else if (align >= 2) alignClass = 'val-cyan';
+
+    // Momentum dots
+    let dots = '';
+    PERIODS.forEach(p => {
+      const on = moms[String(p)] || false;
+      dots += `<div class="mom-dot ${on ? 'mom-on' : 'mom-off'}">
+        <span>${p}d</span>
+      </div>`;
+    });
+
+    html += `
+      <div class="coin-card ${cardClass}">
+        <div class="coin-header">
+          <div>
+            <span class="coin-sym" style="color:${COIN_COLORS[sym]||'var(--neon-cyan)'}">${sym}</span>
+            <span class="coin-price">$${price.toLocaleString('en-US',{maximumFractionDigits:2})}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="align-score ${alignClass}">${align}/6</span>
+            ${badge}
+          </div>
+        </div>
+        <div class="mom-row">${dots}</div>
+        ${inPos ? `<div class="pos-info">ENTRY $${pos.entry.toLocaleString()} // QTY ${pos.qty.toFixed(6)}</div>` : ''}
+      </div>`;
+  });
+
+  document.getElementById('coins-container').innerHTML = html;
+
+  // Trade log
+  let trHtml = '';
+  trades.slice(-15).reverse().forEach(t => {
+    const cls = t.pnl > 0 ? 'trade-pnl-pos' : 'trade-pnl-neg';
+    const ts = t.exit_time ? new Date(t.exit_time * 1000).toLocaleDateString() : '';
+    trHtml += `<div class="trade-row">
+      <span class="trade-sym">${t.symbol}</span>
+      <span>${ts}</span>
+      <span class="${cls}">${t.pnl>=0?'+':''}$${t.pnl.toFixed(2)} (${t.pnl_pct.toFixed(1)}%)</span>
+      <span class="trade-reason">${t.reason || ''}</span>
+    </div>`;
+  });
+  document.getElementById('trades-list').innerHTML = trHtml || '<div style="color:var(--text-dim)">No executions recorded</div>';
+});
+
+// Clock
+setInterval(() => {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2,'0');
+  const m = String(now.getMinutes()).padStart(2,'0');
+  const s = String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = `${h}:${m}:${s}`;
+}, 1000);
+</script>
+</body>
+</html>
+"""
+
+
+@app.route("/")
+def index():
+    return render_template_string(DASHBOARD_HTML)
+
+
+@app.route("/api/state")
+def api_state():
+    return jsonify(_state)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Cascade Neural Terminal")
+    ap.add_argument("--port", type=int, default=5050)
+    ap.add_argument("--host", default="127.0.0.1")
+    args = ap.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+
+    t = threading.Thread(target=_state_loop, daemon=True)
+    t.start()
+
+    log.info(f"CASCADE NEURAL TERMINAL: http://{args.host}:{args.port}")
+    socketio.run(app, host=args.host, port=args.port, debug=False, allow_unsafe_werkzeug=True)
+
+
+if __name__ == "__main__":
+    main()

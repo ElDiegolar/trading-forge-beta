@@ -1,0 +1,39 @@
+{
+  "version": "v10-production",
+  "description": "Combined probability zone signals + SMA ensemble + pullback entries. Capital growth optimized.",
+  "date": "2026-04-01",
+  "symbols": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+  "signal_mode": "combined",
+  "signal_rules": {
+    "entry_long": "proba crosses UP through 0.30 (early) OR proba > 0.65 (confirmed), HTF bullish, regime normal",
+    "exit": "proba drops below 0.15",
+    "ensemble": "0.6 * ML_signal + 0.4 * SMA(10/200) technical, threshold 0.3",
+    "entry_method": "1% pullback limit order, 16h expiry"
+  },
+  "validation": {
+    "BTC_8.6yr": {
+      "ml_standalone": {"return": 731, "sharpe": 0.70, "trades": 684},
+      "ensemble": {"return": 5360, "sharpe": 1.11, "trades": 128, "ann_return": 59.1, "dd": 59.2},
+      "folds": 144
+    },
+    "ETH_8.6yr": {"ml_sharpe": 1.00, "ensemble_sharpe": 1.43, "trades": 54},
+    "SOL_5yr": {"ml_sharpe": 0.83, "ensemble_sharpe": 1.51, "trades": 42},
+    "estimated_combined_trades_per_year": 45
+  },
+  "features": 69,
+  "params": {
+    "interval": "4h",
+    "train_bars": 750,
+    "horizon": 3,
+    "target_threshold": 1.5,
+    "long_threshold_confirmed": 0.65,
+    "long_threshold_early": 0.30,
+    "exit_threshold": 0.15,
+    "short_threshold": 0.30,
+    "min_hold": 4,
+    "pullback_pct": 0.01,
+    "pullback_window_hours": 16,
+    "ensemble_ml_weight": 0.6,
+    "ensemble_tech_weight": 0.4
+  }
+}

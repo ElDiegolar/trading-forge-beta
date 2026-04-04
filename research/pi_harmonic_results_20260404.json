@@ -1,0 +1,58 @@
+{
+  "discovery": "Pi-Harmonic Market Orchestration",
+  "date": "2026-04-04",
+  "formula": "Sharpe = 0.0985 * log(hours) - 0.0464, R² = 0.9735",
+  "optimal_constant": {
+    "name": "sqrt(pi)",
+    "value": 1.7724538509055159,
+    "periods_days": [1, 2, 4, 7, 12],
+    "signal_rule": "long when 4/5 levels bullish, flat/short when <=1 bullish"
+  },
+  "btc_results": {
+    "sharpe": 2.102,
+    "sortino": 4.369,
+    "return_pct": 32246.7,
+    "max_drawdown_pct": 22.7,
+    "win_rate_pct": 57.9,
+    "trades": 127,
+    "profit_factor": 2.191,
+    "period": "2017-08-20 to 2026-04-03",
+    "bars": 3149
+  },
+  "cross_asset": {
+    "BTCUSDT": {"sharpe": 2.102, "return": 32247, "dd": 22.7, "wr": 57.9},
+    "ETHUSDT": {"sharpe": 1.871, "return": 51262, "dd": 31.5, "wr": 56.3},
+    "XRPUSDT": {"sharpe": 1.837, "return": 90659, "dd": 35.2, "wr": 57.4},
+    "ADAUSDT": {"sharpe": 1.893, "return": 88357, "dd": 29.1, "wr": 57.1},
+    "SOLUSDT": {"sharpe": 1.820, "return": 7364, "dd": 27.9, "wr": 57.0},
+    "DOGEUSDT": {"sharpe": 1.721, "return": 27750, "dd": 30.1, "wr": 58.3},
+    "AVAXUSDT": {"sharpe": 1.867, "return": 12523, "dd": 38.3, "wr": 57.9},
+    "BNBUSDT": {"sharpe": 1.344, "return": 5030, "dd": 33.5, "wr": 57.3},
+    "mean_sharpe": 1.807
+  },
+  "out_of_sample": {
+    "train_2017_2021": {"sharpe": 2.235, "return": 4125, "dd": 28.7, "trades": 68},
+    "test_2021_2026": {"sharpe": 1.584, "return": 339, "dd": 16.5, "trades": 52}
+  },
+  "monte_carlo": {
+    "trials": 1000,
+    "random_mean_sharpe": 0.474,
+    "random_std": 0.253,
+    "random_max": 1.296,
+    "percentile": 100.0,
+    "z_score": 6.4,
+    "p_value": "<0.001"
+  },
+  "all_constants_tested": {
+    "sqrt_pi": {"value": 1.772, "sharpe": 2.102},
+    "sqrt_5": {"value": 2.236, "sharpe": 2.081},
+    "ln_10": {"value": 2.303, "sharpe": 2.015},
+    "tau": {"value": 6.283, "sharpe": 1.954},
+    "sqrt_3": {"value": 1.732, "sharpe": 1.894},
+    "pi": {"value": 3.142, "sharpe": 1.852},
+    "e": {"value": 2.718, "sharpe": 1.749},
+    "sqrt_2": {"value": 1.414, "sharpe": 1.689},
+    "phi": {"value": 1.618, "sharpe": 1.393},
+    "feigenbaum": {"value": 4.669, "sharpe": 0.975}
+  }
+}

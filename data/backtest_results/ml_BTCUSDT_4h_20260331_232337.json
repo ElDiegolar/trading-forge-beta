@@ -1,0 +1,83 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "4h",
+  "days": 1825,
+  "bars": 10950,
+  "total_time_sec": 65.19,
+  "features": 119,
+  "folds": 78,
+  "ml": {
+    "return": -0.4152,
+    "ann_ret": -0.0832,
+    "dd": 51.0769,
+    "sharpe": -0.1068,
+    "sortino": -0.1543,
+    "wr": 52.3904,
+    "trades": 24.0,
+    "pf": 1.0185
+  },
+  "best_technical": {
+    "strategy": "SMA(10/200)",
+    "return": 191.9218,
+    "ann_ret": 23.8973,
+    "dd": 35.3623,
+    "sharpe": 0.6885,
+    "sortino": 1.0071,
+    "wr": 50.7437,
+    "trades": 116.0,
+    "pf": 1.0825
+  },
+  "ensemble": {
+    "return": 412.652,
+    "ann_ret": 38.6684,
+    "dd": 26.9288,
+    "sharpe": 1.0355,
+    "sortino": 1.5408,
+    "wr": 51.0301,
+    "trades": 118.0,
+    "pf": 1.121
+  },
+  "buy_hold_return_pct": 13.86,
+  "top_features": [
+    {
+      "name": "dow_sin",
+      "importance": 0.0326
+    },
+    {
+      "name": "drawdown_50",
+      "importance": 0.0287
+    },
+    {
+      "name": "halving_cycle_phase",
+      "importance": 0.0219
+    },
+    {
+      "name": "volatility_20",
+      "importance": 0.0206
+    },
+    {
+      "name": "volatility_10",
+      "importance": 0.0183
+    },
+    {
+      "name": "jupiter_long_cos",
+      "importance": 0.0165
+    },
+    {
+      "name": "sma_ratio_100",
+      "importance": 0.0159
+    },
+    {
+      "name": "bb_width_20",
+      "importance": 0.0159
+    },
+    {
+      "name": "zodiac_sin",
+      "importance": 0.0158
+    },
+    {
+      "name": "aspect_venus_mars_square",
+      "importance": 0.0155
+    }
+  ]
+}

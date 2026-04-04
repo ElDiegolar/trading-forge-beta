@@ -1,0 +1,83 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "4h",
+  "days": 3149,
+  "bars": 18878,
+  "total_time_sec": 135.65,
+  "features": 75,
+  "folds": 144,
+  "ml": {
+    "return": 878.3293,
+    "ann_ret": 30.2898,
+    "dd": 48.9301,
+    "sharpe": 0.7853,
+    "sortino": 1.1326,
+    "wr": 51.9702,
+    "trades": 52.0,
+    "pf": 1.1213
+  },
+  "best_technical": {
+    "strategy": "SMA(15/200)",
+    "return": 6480.2566,
+    "ann_ret": 62.5332,
+    "dd": 69.2612,
+    "sharpe": 1.1919,
+    "sortino": 1.7316,
+    "wr": 52.0144,
+    "trades": 170.0,
+    "pf": 1.1314
+  },
+  "ensemble": {
+    "return": 10816.1047,
+    "ann_ret": 72.3633,
+    "dd": 61.0608,
+    "sharpe": 1.3437,
+    "sortino": 1.9754,
+    "wr": 52.1236,
+    "trades": 184.0,
+    "pf": 1.1587
+  },
+  "buy_hold_return_pct": 1485.47,
+  "top_features": [
+    {
+      "name": "atr_norm_14",
+      "importance": 0.0684
+    },
+    {
+      "name": "geo_kp_max",
+      "importance": 0.0407
+    },
+    {
+      "name": "volatility_50",
+      "importance": 0.0394
+    },
+    {
+      "name": "ret_100",
+      "importance": 0.0245
+    },
+    {
+      "name": "range_position_100",
+      "importance": 0.0234
+    },
+    {
+      "name": "bb_pctb_20",
+      "importance": 0.0233
+    },
+    {
+      "name": "drawdown_50",
+      "importance": 0.023
+    },
+    {
+      "name": "vol_spike_max_10",
+      "importance": 0.0224
+    },
+    {
+      "name": "volatility_20",
+      "importance": 0.0222
+    },
+    {
+      "name": "rsi_7",
+      "importance": 0.0222
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "iteration": 0,
+    "name": "baseline",
+    "score": 0.0,
+    "result": {
+      "status": "error",
+      "error": "libs.tslibs.offsets\n  File \"pandas/_libs/tslibs/timestamps.pyx\", line 1, in init pandas._libs.tslibs.timestamps\n  File \"pandas/_libs/tslibs/timedeltas.pyx\", line 5, in init pandas._libs.tslibs.timedeltas\n  File \"C:\\Users\\ldfla\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\pandas\\util\\_decorators.py\", line 13, in <module>\n    from pandas._libs.properties import cache_readonly\nImportError: DLL load failed while importing properties: An Application Control policy has blocked this file.\n",
+      "elapsed": 0.27500152587890625
+    }
+  },
+  {
+    "iteration": 1,
+    "name": "Tighter thresholds",
+    "score": 0.0,
+    "result": {
+      "status": "error",
+      "error": "libs.tslibs.offsets\n  File \"pandas/_libs/tslibs/timestamps.pyx\", line 1, in init pandas._libs.tslibs.timestamps\n  File \"pandas/_libs/tslibs/timedeltas.pyx\", line 5, in init pandas._libs.tslibs.timedeltas\n  File \"C:\\Users\\ldfla\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\pandas\\util\\_decorators.py\", line 13, in <module>\n    from pandas._libs.properties import cache_readonly\nImportError: DLL load failed while importing properties: An Application Control policy has blocked this file.\n",
+      "elapsed": 0.2526216506958008
+    }
+  },
+  {
+    "iteration": 2,
+    "name": "Wider target window",
+    "score": 0.0,
+    "result": {
+      "status": "error",
+      "error": "libs.tslibs.offsets\n  File \"pandas/_libs/tslibs/timestamps.pyx\", line 1, in init pandas._libs.tslibs.timestamps\n  File \"pandas/_libs/tslibs/timedeltas.pyx\", line 5, in init pandas._libs.tslibs.timedeltas\n  File \"C:\\Users\\ldfla\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\pandas\\util\\_decorators.py\", line 13, in <module>\n    from pandas._libs.properties import cache_readonly\nImportError: DLL load failed while importing properties: An Application Control policy has blocked this file.\n",
+      "elapsed": 0.2510559558868408
+    }
+  },
+  {
+    "iteration": 3,
+    "name": "More trees + lower LR",
+    "score": 0.0,
+    "result": {
+      "status": "error",
+      "error": "libs.tslibs.offsets\n  File \"pandas/_libs/tslibs/timestamps.pyx\", line 1, in init pandas._libs.tslibs.timestamps\n  File \"pandas/_libs/tslibs/timedeltas.pyx\", line 5, in init pandas._libs.tslibs.timedeltas\n  File \"C:\\Users\\ldfla\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\pandas\\util\\_decorators.py\", line 13, in <module>\n    from pandas._libs.properties import cache_readonly\nImportError: DLL load failed while importing properties: An Application Control policy has blocked this file.\n",
+      "elapsed": 0.26028895378112793
+    }
+  },
+  {
+    "iteration": 4,
+    "name": "Shorter training window",
+    "score": 0.0,
+    "result": {
+      "status": "error",
+      "error": "libs.tslibs.offsets\n  File \"pandas/_libs/tslibs/timestamps.pyx\", line 1, in init pandas._libs.tslibs.timestamps\n  File \"pandas/_libs/tslibs/timedeltas.pyx\", line 5, in init pandas._libs.tslibs.timedeltas\n  File \"C:\\Users\\ldfla\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\pandas\\util\\_decorators.py\", line 13, in <module>\n    from pandas._libs.properties import cache_readonly\nImportError: DLL load failed while importing properties: An Application Control policy has blocked this file.\n",
+      "elapsed": 0.2890772819519043
+    }
+  },
+  {
+    "iteration": 5,
+    "name": "With sentiment data",
+    "score": 0.0,
+    "result": {
+      "status": "error",
+      "error": "libs.tslibs.offsets\n  File \"pandas/_libs/tslibs/timestamps.pyx\", line 1, in init pandas._libs.tslibs.timestamps\n  File \"pandas/_libs/tslibs/timedeltas.pyx\", line 5, in init pandas._libs.tslibs.timedeltas\n  File \"C:\\Users\\ldfla\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\pandas\\util\\_decorators.py\", line 13, in <module>\n    from pandas._libs.properties import cache_readonly\nImportError: DLL load failed while importing properties: An Application Control policy has blocked this file.\n",
+      "elapsed": 0.2544887065887451
+    }
+  }
+]

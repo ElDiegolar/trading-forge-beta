@@ -1,0 +1,42 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "1h",
+  "days": 90,
+  "bars": 2160,
+  "total_time_sec": 5.23,
+  "features": 34,
+  "folds": 0,
+  "ml": {
+    "return": 0.0,
+    "ann_ret": 0.0,
+    "dd": 0.0,
+    "sharpe": -4190486.109,
+    "sortino": -93.5949,
+    "wr": 0.0,
+    "trades": 0.0,
+    "pf": 0.0
+  },
+  "best_technical": {
+    "strategy": "SMA(10/25)",
+    "return": 3.3827,
+    "ann_ret": 14.4513,
+    "dd": 16.7408,
+    "sharpe": 0.4606,
+    "sortino": 0.6975,
+    "wr": 49.1525,
+    "trades": 94.0,
+    "pf": 1.0562
+  },
+  "ensemble": {
+    "return": 3.3827,
+    "ann_ret": 14.4513,
+    "dd": 16.7408,
+    "sharpe": 0.4606,
+    "sortino": 0.6975,
+    "wr": 49.1525,
+    "trades": 94.0,
+    "pf": 1.0562
+  },
+  "buy_hold_return_pct": -22.54,
+  "top_features": []
+}

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.log
+*.parquet
+cascade_state.json
+cascade_trades.json
+ml_live_trades.json
+.env

@@ -1,0 +1,33 @@
+{
+  "version": "v7-locked",
+  "description": "Production config — 70 features, Sharpe 1.00, MaxDD 22.7%",
+  "date": "2026-04-01",
+  "features": {
+    "technical": 57,
+    "geomagnetic": 10,
+    "derivatives": 3,
+    "total": 70
+  },
+  "params": {
+    "interval": "4h",
+    "train_bars": 750,
+    "test_bars": 250,
+    "step_bars": 125,
+    "n_estimators": 300,
+    "horizon": 3,
+    "target_threshold": 1.5,
+    "long_threshold": 0.65,
+    "short_threshold": 0.30,
+    "min_hold": 4,
+    "expanding": true,
+    "calendar": false,
+    "markov": false,
+    "derivatives": true,
+    "geomagnetic": true
+  },
+  "results": {
+    "ml": {"return": 274.2, "sharpe": 1.00, "dd": 22.7, "trades": 28, "pf": 1.15},
+    "ensemble": {"return": 433.8, "sharpe": 1.06, "dd": 25.4},
+    "buy_hold": 16.5
+  }
+}

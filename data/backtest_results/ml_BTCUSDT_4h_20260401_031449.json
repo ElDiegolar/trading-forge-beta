@@ -1,0 +1,83 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "4h",
+  "days": 1825,
+  "bars": 10950,
+  "total_time_sec": 64.74,
+  "features": 72,
+  "folds": 78,
+  "ml": {
+    "return": 24.2616,
+    "ann_ret": 4.4405,
+    "dd": 27.4576,
+    "sharpe": 0.1133,
+    "sortino": 0.1674,
+    "wr": 51.4191,
+    "trades": 24.0,
+    "pf": 1.0606
+  },
+  "best_technical": {
+    "strategy": "SMA(10/200)",
+    "return": 191.9218,
+    "ann_ret": 23.8973,
+    "dd": 35.3623,
+    "sharpe": 0.6885,
+    "sortino": 1.0071,
+    "wr": 50.7437,
+    "trades": 116.0,
+    "pf": 1.0825
+  },
+  "ensemble": {
+    "return": 460.3975,
+    "ann_ret": 41.1604,
+    "dd": 23.7258,
+    "sharpe": 1.105,
+    "sortino": 1.6479,
+    "wr": 51.0786,
+    "trades": 116.0,
+    "pf": 1.1308
+  },
+  "buy_hold_return_pct": 14.76,
+  "top_features": [
+    {
+      "name": "sentiment_google_trends",
+      "importance": 0.0538
+    },
+    {
+      "name": "volatility_50",
+      "importance": 0.0321
+    },
+    {
+      "name": "drawdown_50",
+      "importance": 0.0312
+    },
+    {
+      "name": "volume_ratio",
+      "importance": 0.0277
+    },
+    {
+      "name": "sentiment_gt_roc_7d",
+      "importance": 0.0271
+    },
+    {
+      "name": "sentiment_fng",
+      "importance": 0.0262
+    },
+    {
+      "name": "volatility_10",
+      "importance": 0.0257
+    },
+    {
+      "name": "sentiment_ad_binance",
+      "importance": 0.0252
+    },
+    {
+      "name": "sentiment_ad_binance_spike",
+      "importance": 0.0245
+    },
+    {
+      "name": "range_position_100",
+      "importance": 0.0242
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "discovery": "sqrt(5) Orchestration — Full Grid",
+  "date": "2026-04-04",
+  "constant": {"name": "sqrt(5)", "value": 2.2360679774997896},
+  "periods": [1, 2, 4, 9, 20],
+  "signal_rule": "long when 4/5 levels bullish, short/flat when <=1 bullish",
+  "grid_30_for_30": true,
+  "all_positive": true,
+  "all_above_sharpe_1": true,
+  "summary_by_timeframe": {
+    "1h": {"mean_sharpe": 5.240, "coins_tested": 10, "all_positive": true},
+    "4h": {"mean_sharpe": 3.213, "coins_tested": 10, "all_positive": true},
+    "1d": {"mean_sharpe": 1.762, "coins_tested": 10, "all_positive": true}
+  },
+  "results": {
+    "BTCUSDT":  {"1h": {"sharpe": 5.384, "ret": 61338, "dd": 11.5}, "4h": {"sharpe": 3.130, "ret": 214058, "dd": 21.1}, "1d": {"sharpe": 2.081, "ret": 31609, "dd": 27.3}},
+    "ETHUSDT":  {"1h": {"sharpe": 5.570, "ret": 369693, "dd": 12.0}, "4h": {"sharpe": 3.507, "ret": 5005817, "dd": 17.8}, "1d": {"sharpe": 1.583, "ret": 20139, "dd": 48.2}},
+    "SOLUSDT":  {"1h": {"sharpe": 5.740, "ret": 46979060, "dd": 22.3}, "4h": {"sharpe": 3.477, "ret": 7409088, "dd": 32.5}, "1d": {"sharpe": 2.239, "ret": 89073, "dd": 23.1}},
+    "BNBUSDT":  {"1h": {"sharpe": 4.295, "ret": 33202, "dd": 13.3}, "4h": {"sharpe": 3.069, "ret": 7533398, "dd": 22.6}, "1d": {"sharpe": 1.529, "ret": 118288, "dd": 46.1}},
+    "XRPUSDT":  {"1h": {"sharpe": 4.634, "ret": 1308598, "dd": 13.2}, "4h": {"sharpe": 2.830, "ret": 4699199, "dd": 31.3}, "1d": {"sharpe": 1.602, "ret": 134246, "dd": 32.8}},
+    "DOGEUSDT": {"1h": {"sharpe": 5.202, "ret": 132797990, "dd": 30.4}, "4h": {"sharpe": 2.525, "ret": 63664850, "dd": 51.7}, "1d": {"sharpe": 1.659, "ret": 285168, "dd": 39.0}},
+    "AVAXUSDT": {"1h": {"sharpe": 5.334, "ret": 17189516, "dd": 18.9}, "4h": {"sharpe": 3.356, "ret": 2228675, "dd": 29.4}, "1d": {"sharpe": 1.771, "ret": 30010, "dd": 49.7}},
+    "ADAUSDT":  {"1h": {"sharpe": 5.514, "ret": 5002221, "dd": 10.7}, "4h": {"sharpe": 3.354, "ret": 22278839, "dd": 30.2}, "1d": {"sharpe": 1.886, "ret": 74128, "dd": 33.9}},
+    "LINKUSDT": {"1h": {"sharpe": 5.511, "ret": 6752620, "dd": 17.7}, "4h": {"sharpe": 3.521, "ret": 21247112, "dd": 22.2}, "1d": {"sharpe": 1.928, "ret": 173868, "dd": 24.1}},
+    "DOTUSDT":  {"1h": {"sharpe": 5.214, "ret": 1496318, "dd": 13.3}, "4h": {"sharpe": 3.361, "ret": 399870, "dd": 19.8}, "1d": {"sharpe": 1.340, "ret": 2447, "dd": 20.7}}
+  },
+  "caveat": "1h and 4h numbers may contain resampling alignment bias. Daily results are most reliable. All results need out-of-sample validation per asset."
+}

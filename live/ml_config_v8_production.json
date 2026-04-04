@@ -1,0 +1,27 @@
+{
+  "version": "v8-production",
+  "description": "Production config — 72 features, 8.6yr validated, Ensemble Sharpe 1.47",
+  "date": "2026-04-01",
+  "validation": {
+    "8.6yr": {"ml_sharpe": 0.97, "ml_return": 1807, "ensemble_sharpe": 1.47, "ensemble_return": 18156, "folds": 144},
+    "6.6yr": {"ml_sharpe": 0.88, "ml_return": 530, "ensemble_sharpe": 1.48, "ensemble_return": 3484, "folds": 108},
+    "5yr":   {"ml_sharpe": 0.98, "ml_return": 266, "ensemble_sharpe": 1.19, "ensemble_return": 566, "folds": 80}
+  },
+  "features": {
+    "technical": 57,
+    "geomagnetic": 10,
+    "em_slim": 2,
+    "derivatives": 3,
+    "total": 72
+  },
+  "params": {
+    "interval": "4h",
+    "train_bars": 750,
+    "horizon": 3,
+    "target_threshold": 1.5,
+    "long_threshold": 0.65,
+    "short_threshold": 0.30,
+    "min_hold": 4,
+    "expanding": true
+  }
+}

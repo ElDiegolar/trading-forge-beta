@@ -1,0 +1,83 @@
+{
+  "symbol": "SOLUSDT",
+  "interval": "4h",
+  "days": 1825,
+  "bars": 10950,
+  "total_time_sec": 158.67,
+  "features": 69,
+  "folds": 80,
+  "ml": {
+    "return": 542.0544,
+    "ann_ret": 45.0538,
+    "dd": 78.9549,
+    "sharpe": 0.8274,
+    "sortino": 1.2263,
+    "wr": 50.7533,
+    "trades": 42.0,
+    "pf": 1.0895
+  },
+  "best_technical": {
+    "strategy": "SMA(15/60)",
+    "return": 3561.2393,
+    "ann_ret": 105.4727,
+    "dd": 55.5695,
+    "sharpe": 1.2913,
+    "sortino": 1.9886,
+    "wr": 50.4554,
+    "trades": 208.0,
+    "pf": 1.1335
+  },
+  "ensemble": {
+    "return": 8783.5487,
+    "ann_ret": 145.3313,
+    "dd": 63.6619,
+    "sharpe": 1.5134,
+    "sortino": 2.3404,
+    "wr": 50.963,
+    "trades": 214.0,
+    "pf": 1.1537
+  },
+  "buy_hold_return_pct": 329.4,
+  "top_features": [
+    {
+      "name": "atr_norm_14",
+      "importance": 0.0393
+    },
+    {
+      "name": "volatility_50",
+      "importance": 0.0273
+    },
+    {
+      "name": "bb_width_20",
+      "importance": 0.027
+    },
+    {
+      "name": "geo_ap",
+      "importance": 0.0269
+    },
+    {
+      "name": "volatility_10",
+      "importance": 0.0268
+    },
+    {
+      "name": "sma_slope_100",
+      "importance": 0.0259
+    },
+    {
+      "name": "ema_cross_dist",
+      "importance": 0.0255
+    },
+    {
+      "name": "sma_slope_50",
+      "importance": 0.0255
+    },
+    {
+      "name": "drawdown_50",
+      "importance": 0.0253
+    },
+    {
+      "name": "geo_kp_max",
+      "importance": 0.0252
+    }
+  ]
+}

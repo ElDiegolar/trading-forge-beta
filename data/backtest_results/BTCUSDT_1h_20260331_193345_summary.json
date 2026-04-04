@@ -1,0 +1,19 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "1h",
+  "days": 180,
+  "bars": 4320,
+  "strategies_tested": 771,
+  "gpu_time_sec": 1.79,
+  "total_time_sec": 5.69,
+  "buy_hold_return_pct": -43.57,
+  "winner": {
+    "strategy": "RSI(13,20/60)",
+    "type": "rsi",
+    "total_return_pct": 5.52,
+    "sharpe": 0.42,
+    "max_drawdown_pct": 16.73,
+    "composite_score": 0.9829
+  },
+  "beat_buy_hold": 728
+}

@@ -1,0 +1,83 @@
+{
+  "symbol": "ETHUSDT",
+  "interval": "4h",
+  "days": 3149,
+  "bars": 18878,
+  "total_time_sec": 220.2,
+  "features": 69,
+  "folds": 144,
+  "ml": {
+    "return": 4373.7925,
+    "ann_ret": 55.4182,
+    "dd": 58.2182,
+    "sharpe": 0.9983,
+    "sortino": 1.4419,
+    "wr": 51.8605,
+    "trades": 54.0,
+    "pf": 1.1263
+  },
+  "best_technical": {
+    "strategy": "SMA(5/200)",
+    "return": 15895.1733,
+    "ann_ret": 80.1748,
+    "dd": 49.9564,
+    "sharpe": 1.2232,
+    "sortino": 1.7801,
+    "wr": 51.505,
+    "trades": 229.0,
+    "pf": 1.1311
+  },
+  "ensemble": {
+    "return": 42049.1547,
+    "ann_ret": 101.6103,
+    "dd": 43.5909,
+    "sharpe": 1.4279,
+    "sortino": 2.1052,
+    "wr": 51.7059,
+    "trades": 239.0,
+    "pf": 1.1546
+  },
+  "buy_hold_return_pct": 603.5,
+  "top_features": [
+    {
+      "name": "atr_norm_14",
+      "importance": 0.0622
+    },
+    {
+      "name": "volatility_50",
+      "importance": 0.0338
+    },
+    {
+      "name": "volatility_10",
+      "importance": 0.033
+    },
+    {
+      "name": "geo_kp_max",
+      "importance": 0.0277
+    },
+    {
+      "name": "volatility_20",
+      "importance": 0.0267
+    },
+    {
+      "name": "roc_60",
+      "importance": 0.0259
+    },
+    {
+      "name": "bars_since_vol_spike",
+      "importance": 0.0252
+    },
+    {
+      "name": "dist_to_resistance_20",
+      "importance": 0.0252
+    },
+    {
+      "name": "bb_pctb_20",
+      "importance": 0.025
+    },
+    {
+      "name": "bb_width_20",
+      "importance": 0.0249
+    }
+  ]
+}
