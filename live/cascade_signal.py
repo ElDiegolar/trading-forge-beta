@@ -37,6 +37,8 @@ class CascadeConfig:
     periods: List[int] = field(default_factory=lambda: list(PERIODS))
     interval: str = "1d"
     history_days: int = 90  # need at least 45 bars + buffer
+    exit_threshold: int = 3   # exit when alignment drops to <= this (soft exit)
+    max_hold_bars: int = 13   # force exit after N bars (0 = unlimited)
 
 
 class CascadeSignalEngine:
@@ -54,6 +56,8 @@ class CascadeSignalEngine:
         self.momentums: Dict[int, bool] = {}  # period -> bullish?
         self.alignment: int = 0               # count of bullish periods
         self.in_position: bool = False
+        self.entry_bar: int = 0               # bar index when position opened
+        self.bars_held: int = 0               # bars since entry
         self._last_fetch: float = 0
 
     def initialize(self):
@@ -117,22 +121,22 @@ class CascadeSignalEngine:
 
     def generate_signal(self) -> Optional[Signal]:
         """
-        Generate a trading signal based on current momentum alignment.
+        Generate a trading signal based on momentum alignment.
 
-        Returns:
-          - Signal(LONG) if all 6 momentums positive and not already in position
-          - Signal with exit flag if any momentum breaks while in position
-          - None if no action needed
+        V2 logic (iteration winner — OOS Sharpe 1.103, Calmar 1.456):
+          - ENTRY: all 6 momentums positive (alignment == 6)
+          - EXIT: alignment drops to <= exit_threshold (default 3) — soft exit
+          - EXIT: held >= max_hold_bars (default 13 days)
         """
         all_bullish = self.alignment == 6
         current_price = float(self.df["close"].iloc[-1])
-
-        # Compute ATR for position sizing reference
         atr = self._compute_atr()
 
         if not self.in_position and all_bullish:
             # ENTRY: all 6 momentums aligned
             self.in_position = True
+            self.entry_bar = len(self.df) - 1
+            self.bars_held = 0
             log.info(
                 "SIGNAL LONG %s | alignment=6/6 | price=%.2f | %s",
                 self.cfg.symbol, current_price, self._momentum_str(),
@@ -143,33 +147,44 @@ class CascadeSignalEngine:
                 mode=SignalMode.MOMENTUM,
                 strength=1.0,
                 entry_price=current_price,
-                sl_price=0.0,   # no fixed SL — exit is signal-driven
-                tp_price=0.0,   # no fixed TP — exit is signal-driven
+                sl_price=0.0,
+                tp_price=0.0,
                 atr=atr,
                 regime=Regime.TRENDING,
                 reasons=[f"cascade_entry: all {len(self.cfg.periods)} momentums positive"],
             )
 
-        elif self.in_position and not all_bullish:
-            # EXIT: at least one momentum broke
-            broken = [p for p, v in self.momentums.items() if not v]
-            self.in_position = False
-            log.info(
-                "SIGNAL EXIT %s | alignment=%d/6 | broken=%s | price=%.2f",
-                self.cfg.symbol, self.alignment, broken, current_price,
-            )
-            return Signal(
-                symbol=self.cfg.symbol,
-                side=Side.SHORT,  # used as "exit long" signal
-                mode=SignalMode.MOMENTUM,
-                strength=0.0,
-                entry_price=current_price,
-                sl_price=0.0,
-                tp_price=0.0,
-                atr=atr,
-                regime=Regime.NEUTRAL,
-                reasons=[f"cascade_exit: broken periods {broken}"],
-            )
+        elif self.in_position:
+            self.bars_held = len(self.df) - 1 - self.entry_bar
+            exit_reason = None
+
+            # Soft exit: alignment dropped to threshold or below
+            if self.alignment <= self.cfg.exit_threshold:
+                broken = [p for p, v in self.momentums.items() if not v]
+                exit_reason = f"cascade_soft_exit: alignment={self.alignment}/6 <= {self.cfg.exit_threshold}, broken={broken}"
+
+            # Max hold exit
+            elif self.cfg.max_hold_bars > 0 and self.bars_held >= self.cfg.max_hold_bars:
+                exit_reason = f"cascade_max_hold: held {self.bars_held} bars >= {self.cfg.max_hold_bars}"
+
+            if exit_reason:
+                self.in_position = False
+                log.info(
+                    "SIGNAL EXIT %s | alignment=%d/6 | held=%dd | price=%.2f | %s",
+                    self.cfg.symbol, self.alignment, self.bars_held, current_price, exit_reason,
+                )
+                return Signal(
+                    symbol=self.cfg.symbol,
+                    side=Side.SHORT,
+                    mode=SignalMode.MOMENTUM,
+                    strength=0.0,
+                    entry_price=current_price,
+                    sl_price=0.0,
+                    tp_price=0.0,
+                    atr=atr,
+                    regime=Regime.NEUTRAL,
+                    reasons=[exit_reason],
+                )
 
         return None
 

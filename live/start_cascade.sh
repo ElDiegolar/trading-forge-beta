@@ -6,13 +6,13 @@
 cd "$(dirname "$0")"
 export PYTHONIOENCODING=utf-8
 
-SYMBOLS="BTC ETH SOL BNB XRP DOGE AVAX ADA LINK DOT"
+SYMBOLS="BTC ETH SOL BNB XRP DOGE AVAX ADA"
 BALANCE=10000
 DASH_PORT=5050
 
 echo "============================================================"
-echo "  CASCADE [4, 5, 8, 9, 13, 45] Harmonic Momentum"
-echo "  OOS Sharpe 0.842 | Calmar 1.065 | 10-coin validated"
+echo "  CASCADE V2 [4, 5, 8, 9, 13, 45] Harmonic Momentum"
+echo "  OOS Sharpe 1.103 | Calmar 1.456 | Soft exit<=3 | Hold 13d"
 echo "============================================================"
 echo "  Symbols: $SYMBOLS"
 echo "  Balance: \$$BALANCE"

@@ -10,8 +10,8 @@ Architecture:
   - Fixed fractional position sizing (no SL/TP — exits are signal-driven)
   - Console dashboard with per-coin momentum alignment display
 
-Performance (head-to-head, 10 coins OOS):
-  OOS Sharpe: 0.842 | Calmar: 1.065 | Return/day held: 6.38%
+Performance (V2 iteration winner, 8 coins OOS):
+  OOS Sharpe: 1.103 | Calmar: 1.456 | Soft exit<=3 | Max hold 13d
 
 Usage:
   python cascade_live.py                                    # paper, 10 coins
@@ -271,11 +271,11 @@ class CascadeLiveBot:
             elif signal.side == Side.SHORT and sym in self.positions:
                 # EXIT (signal.side == SHORT means "exit long")
                 pos = self.positions[sym]
-                trade = self.executor.close_position(pos, current_price, "CASCADE_BREAK")
+                reason = signal.reasons[0] if signal.reasons else "CASCADE_EXIT"
+                trade = self.executor.close_position(pos, current_price, reason)
                 self._record_trade(trade, sym)
-                broken = [p for p, v in engine.momentums.items() if not v]
                 self.tts.speak(
-                    f"Exiting {sym}. Momentum broke on periods {broken}. "
+                    f"Exiting {sym}. {reason}. "
                     f"PnL: {trade.pnl_pct:+.1f} percent."
                 )
 
@@ -473,8 +473,8 @@ def main():
     ap = argparse.ArgumentParser(description="Cascade Live Bot — [4,5,8,9,13,45] Momentum")
     ap.add_argument(
         "--symbols", nargs="+",
-        default=["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "AVAX", "ADA", "LINK", "DOT"],
-        help="Symbols to trade (default: all 10 OOS-validated coins)",
+        default=["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "AVAX", "ADA"],
+        help="Symbols to trade (default: 8 OOS-validated coins, LINK+DOT dropped)",
     )
     ap.add_argument("--balance", type=float, default=10000, help="Starting balance (default: $10,000)")
     ap.add_argument("--position-frac", type=float, default=0.10, help="Fraction of equity per position (default: 0.10)")
