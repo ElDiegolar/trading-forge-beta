@@ -154,30 +154,50 @@ class TTSAnnouncer:
 
 class CascadeLiveBot:
     """
-    Main loop for the [4,5,8,9,13,45] Harmonic Momentum Cascade.
+    Dual-Timeframe [4,5,8,9,13,45] Harmonic Momentum Cascade.
 
-    Checks daily candle close, computes 6-period momentum alignment,
-    enters long when all align, exits when any breaks.
+    Two layers running independently:
+      - Daily cascade: primary, 10% position size, soft exit<=3, hold 13d
+      - 4h cascade:   secondary, 5% position size, soft exit<=3, hold 78 bars (13d)
+
+    Positions tracked separately as SYM_1d and SYM_4h.
+    Chord-weighted entries: 2x size on deep reversals (prior alignment <=2).
     """
 
     def __init__(
         self,
         symbols: List[str],
         balance: float = 10000.0,
-        position_frac: float = 0.10,  # 10% of equity per position
+        position_frac: float = 0.10,  # daily layer: 10% per position
+        position_frac_4h: float = 0.05,  # 4h layer: 5% per position
         voice: bool = False,
+        dual_tf: bool = True,
     ):
         self.symbols = symbols
         self.balance = balance
         self.position_frac = position_frac
+        self.position_frac_4h = position_frac_4h
+        self.dual_tf = dual_tf
 
-        # Signal engines — one per symbol
+        # Signal engines — daily (one per symbol)
         self.engines: Dict[str, CascadeSignalEngine] = {}
         for sym in symbols:
             binance_sym = f"{sym}USDT"
             ccxt_sym = f"{sym}/USDT"
-            cfg = CascadeConfig(symbol=binance_sym, ccxt_symbol=ccxt_sym)
+            cfg = CascadeConfig(symbol=binance_sym, ccxt_symbol=ccxt_sym,
+                                interval="1d", exit_threshold=3, max_hold_bars=13)
             self.engines[sym] = CascadeSignalEngine(cfg)
+
+        # Signal engines — 4h (one per symbol)
+        self.engines_4h: Dict[str, CascadeSignalEngine] = {}
+        if dual_tf:
+            for sym in symbols:
+                binance_sym = f"{sym}USDT"
+                ccxt_sym = f"{sym}/USDT"
+                cfg = CascadeConfig(symbol=binance_sym, ccxt_symbol=ccxt_sym,
+                                    interval="4h", history_days=90,
+                                    exit_threshold=3, max_hold_bars=78)
+                self.engines_4h[sym] = CascadeSignalEngine(cfg)
 
         self.executor = CascadePaperExecutor()
         self.tts = TTSAnnouncer(enabled=voice)
@@ -187,13 +207,14 @@ class CascadeLiveBot:
         self._exchange.load_markets()
         self.live_prices: Dict[str, float] = {}
 
-        # State
+        # State — positions keyed as "SYM_1d" or "SYM_4h"
         self.positions: Dict[str, Position] = {}
         self.trades: List[Trade] = []
         self.equity = balance
         self.peak_equity = balance
         self.max_drawdown = 0.0
         self.last_daily_check: float = 0
+        self.last_4h_check: float = 0
         self._running = True
 
     def _fetch_live_prices(self):
@@ -212,44 +233,90 @@ class CascadeLiveBot:
             return float(engine.df["close"].iloc[-1])
         return 0.0
 
+    def _chord_size_mult(self, engine: CascadeSignalEngine) -> float:
+        """Chord-weighted sizing: 2x on deep reversals, 1.5x medium, 1x shallow."""
+        # Check prior alignment from the dataframe
+        if engine.df is None or len(engine.df) < 2:
+            return 1.0
+        close = engine.df["close"]
+        prev_mom = sum(1 for p in engine.cfg.periods
+                       if len(close) > p + 1 and float(close.iloc[-2]) > float(close.iloc[-2 - p]))
+        if prev_mom <= 2:
+            return 2.0  # deep reversal
+        elif prev_mom <= 4:
+            return 1.5  # medium
+        return 1.0      # shallow re-entry
+
     def initialize(self):
-        log.info("Initializing Cascade Bot — %d symbols, $%.0f balance", len(self.symbols), self.balance)
+        log.info("Initializing Cascade Bot — %d symbols, $%.0f balance, dual_tf=%s",
+                 len(self.symbols), self.balance, self.dual_tf)
+
+        # Daily engines
         for sym, engine in self.engines.items():
-            log.info(f"  Loading {sym}...")
+            log.info(f"  Loading {sym} daily...")
             engine.initialize()
+
+        # 4h engines
+        if self.dual_tf:
+            for sym, engine in self.engines_4h.items():
+                log.info(f"  Loading {sym} 4h...")
+                engine.initialize()
 
         self._fetch_live_prices()
 
-        # Check if we should already be in positions (alignment == 6 at startup)
+        # Check startup positions — daily
         for sym, engine in self.engines.items():
-            if engine.alignment == 6:
+            pos_key = f"{sym}_1d"
+            if engine.alignment == 6 and pos_key not in self.positions:
                 price = self._get_price(sym)
                 if price > 0:
-                    qty = (self.equity * self.position_frac) / price
+                    mult = self._chord_size_mult(engine)
+                    qty = (self.equity * self.position_frac * mult) / price
                     signal = Signal(
                         symbol=engine.cfg.symbol, side=Side.LONG,
                         mode=SignalMode.MOMENTUM, strength=1.0,
                         entry_price=price, sl_price=0.0, tp_price=0.0,
                         atr=engine._compute_atr(), regime=Regime.TRENDING,
-                        reasons=["cascade_startup: already aligned 6/6"],
+                        reasons=[f"startup_1d: aligned 6/6, chord={mult:.1f}x"],
                     )
                     engine.in_position = True
                     pos = self.executor.open_position(signal, qty)
-                    self.positions[sym] = pos
-                    log.info("  %s: ENTERING at startup (6/6 aligned @ %.2f)", sym, price)
+                    self.positions[pos_key] = pos
+                    log.info("  %s_1d: ENTERING at startup (6/6, chord=%.1fx @ %.2f)", sym, mult, price)
 
-        coin_str = ", ".join(self.symbols)
+        # Check startup positions — 4h
+        if self.dual_tf:
+            for sym, engine in self.engines_4h.items():
+                pos_key = f"{sym}_4h"
+                if engine.alignment == 6 and pos_key not in self.positions:
+                    price = self._get_price(sym)
+                    if price > 0:
+                        mult = self._chord_size_mult(engine)
+                        qty = (self.equity * self.position_frac_4h * mult) / price
+                        signal = Signal(
+                            symbol=engine.cfg.symbol, side=Side.LONG,
+                            mode=SignalMode.MOMENTUM, strength=1.0,
+                            entry_price=price, sl_price=0.0, tp_price=0.0,
+                            atr=engine._compute_atr(), regime=Regime.TRENDING,
+                            reasons=[f"startup_4h: aligned 6/6, chord={mult:.1f}x"],
+                        )
+                        engine.in_position = True
+                        pos = self.executor.open_position(signal, qty)
+                        self.positions[pos_key] = pos
+                        log.info("  %s_4h: ENTERING at startup (6/6, chord=%.1fx @ %.2f)", sym, mult, price)
+
+        tf_str = "daily + 4h" if self.dual_tf else "daily"
         self.tts.speak(
-            f"Cascade trading bot initialized. Monitoring {len(self.symbols)} coins "
-            f"on daily candles. Strategy: 4, 5, 8, 9, 13, 45 momentum cascade."
+            f"Cascade bot initialized. {len(self.symbols)} coins on {tf_str}. "
+            f"Chord-weighted entries enabled."
         )
         log.info("Initialization complete. Entering main loop.")
 
-    def _process_daily_signals(self):
-        """Refresh all engines and process signals."""
-        log.info("Daily candle check — refreshing all engines...")
+    def _process_signals(self, engines: Dict[str, CascadeSignalEngine], tf_label: str, frac: float):
+        """Refresh engines and process signals for a given timeframe layer."""
+        log.info(f"{tf_label} candle check — refreshing engines...")
 
-        for sym, engine in self.engines.items():
+        for sym, engine in engines.items():
             engine.refresh()
             signal = engine.generate_signal()
 
@@ -260,42 +327,49 @@ class CascadeLiveBot:
             if current_price <= 0:
                 continue
 
-            if signal.side == Side.LONG and sym not in self.positions:
-                # ENTRY
-                qty = (self.equity * self.position_frac) / current_price
-                signal.entry_price = current_price
-                pos = self.executor.open_position(signal, qty)
-                self.positions[sym] = pos
-                self.tts.speak(f"Entering long {sym} at {current_price:.0f}. All six momentums aligned.")
+            pos_key = f"{sym}_{tf_label}"
 
-            elif signal.side == Side.SHORT and sym in self.positions:
-                # EXIT (signal.side == SHORT means "exit long")
-                pos = self.positions[sym]
+            if signal.side == Side.LONG and pos_key not in self.positions:
+                mult = self._chord_size_mult(engine)
+                qty = (self.equity * frac * mult) / current_price
+                signal.entry_price = current_price
+                signal.reasons.append(f"chord={mult:.1f}x")
+                pos = self.executor.open_position(signal, qty)
+                self.positions[pos_key] = pos
+                self.tts.speak(f"Entering {sym} {tf_label} at {current_price:.0f}. Chord {mult:.0f}x.")
+
+            elif signal.side == Side.SHORT and pos_key in self.positions:
+                pos = self.positions[pos_key]
                 reason = signal.reasons[0] if signal.reasons else "CASCADE_EXIT"
                 trade = self.executor.close_position(pos, current_price, reason)
-                self._record_trade(trade, sym)
-                self.tts.speak(
-                    f"Exiting {sym}. {reason}. "
-                    f"PnL: {trade.pnl_pct:+.1f} percent."
-                )
+                self._record_trade(trade, pos_key)
+                self.tts.speak(f"Exit {sym} {tf_label}. {trade.pnl_pct:+.1f} percent.")
 
-    def _record_trade(self, trade: Trade, symbol: str):
+    def _process_daily_signals(self):
+        self._process_signals(self.engines, "1d", self.position_frac)
+
+    def _process_4h_signals(self):
+        if self.dual_tf:
+            self._process_signals(self.engines_4h, "4h", self.position_frac_4h)
+
+    def _record_trade(self, trade: Trade, pos_key: str):
         self.trades.append(trade)
         self.equity += trade.pnl
         self.peak_equity = max(self.peak_equity, self.equity)
         dd = (self.peak_equity - self.equity) / self.peak_equity * 100
         self.max_drawdown = max(self.max_drawdown, dd)
-        del self.positions[symbol]
+        del self.positions[pos_key]
 
     def _write_state_file(self):
         """Write shared state JSON for the web dashboard."""
         unrealized = 0.0
         positions_data = {}
-        for sym, pos in self.positions.items():
+        for pos_key, pos in self.positions.items():
+            sym = pos_key.split("_")[0]
             price = self._get_price(sym)
             pnl = (price - pos.entry_price) * pos.quantity if price > 0 else 0.0
             unrealized += pnl
-            positions_data[sym] = {
+            positions_data[pos_key] = {
                 "side": pos.side.value, "entry": pos.entry_price,
                 "qty": pos.quantity, "pnl": round(pnl, 2),
             }
@@ -303,8 +377,10 @@ class CascadeLiveBot:
         alignment_data = {}
         for sym, engine in self.engines.items():
             s = engine.get_status()
+            a4h = self.engines_4h[sym].alignment if self.dual_tf and sym in self.engines_4h else 0
             alignment_data[sym] = {
                 "alignment": s["alignment"],
+                "alignment_4h": a4h,
                 "momentums": {str(k): v for k, v in s["momentums"].items()},
                 "in_position": s["in_position"],
             }
@@ -338,14 +414,23 @@ class CascadeLiveBot:
         """Check if we're near a daily candle close (00:00 UTC)."""
         now = time.time()
         secs_into_day = now % 86400
-        near_close = secs_into_day < 300 or secs_into_day > 86100  # within 5 min of midnight UTC
+        near_close = secs_into_day < 300 or secs_into_day > 86100
         time_since_check = now - self.last_daily_check
-        return near_close and time_since_check > 600  # don't recheck within 10 min
+        return near_close and time_since_check > 600
+
+    def _is_4h_close(self) -> bool:
+        """Check if we're near a 4h candle close."""
+        now = time.time()
+        secs_into_4h = now % (4 * 3600)
+        near_close = secs_into_4h < 180 or secs_into_4h > (4 * 3600 - 180)
+        time_since_check = now - self.last_4h_check
+        return near_close and time_since_check > 300
 
     def _print_status(self):
         """Console dashboard."""
         unrealized = 0.0
-        for sym, pos in self.positions.items():
+        for pos_key, pos in self.positions.items():
+            sym = pos_key.split("_")[0]
             price = self._get_price(sym)
             if price > 0:
                 unrealized += (price - pos.entry_price) * pos.quantity
@@ -365,38 +450,49 @@ class CascadeLiveBot:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         n_pos = len(self.positions)
 
-        print(f"\n{'='*70}")
-        print(f"  CASCADE [4,5,8,9,13,45] | {now} | PAPER | next daily: {hrs_to_next:.1f}h")
-        print(f"{'='*70}")
+        tf_str = "DUAL 1d+4h" if self.dual_tf else "1d"
+        print(f"\n{'='*80}")
+        print(f"  CASCADE {tf_str} | {now} | PAPER | next daily: {hrs_to_next:.1f}h")
+        print(f"{'='*80}")
         print(f"  Equity: ${self.equity + unrealized:,.2f} ({total_pnl_pct:+.1f}%)")
         print(f"  Realized: ${realized_pnl:+,.2f} | Unrealized: ${unrealized:+,.2f} | DD: {self.max_drawdown:.1f}%")
-        print(f"  Trades: {len(self.trades)} (W:{wins} L:{losses} WR:{wr:.0f}%) | Positions: {n_pos}/{len(self.symbols)}")
-        print(f"{'─'*70}")
-        print(f"  {'COIN':<6} {'PRICE':>10} {'ALIGNMENT':>10} {'4d':>4} {'5d':>4} {'8d':>4} {'9d':>4} {'13d':>4} {'45d':>4}  STATUS")
-        print(f"{'─'*70}")
+        print(f"  Trades: {len(self.trades)} (W:{wins} L:{losses} WR:{wr:.0f}%) | Positions: {n_pos}")
+        print(f"{'─'*80}")
+        print(f"  {'COIN':<6} {'PRICE':>10} {'1D':>5} {'4H':>5} {'4d':>4} {'5d':>4} {'8d':>4} {'9d':>4} {'13d':>4} {'45d':>4}  STATUS")
+        print(f"{'─'*80}")
 
         for sym in self.symbols:
             engine = self.engines[sym]
             status = engine.get_status()
             price = self._get_price(sym)
-            align = status["alignment"]
+            align_1d = status["alignment"]
             moms = status["momentums"]
 
-            # Momentum indicators
+            # 4h alignment
+            align_4h = 0
+            if self.dual_tf and sym in self.engines_4h:
+                align_4h = self.engines_4h[sym].alignment
+
             indicators = ""
             for p in [4, 5, 8, 9, 13, 45]:
                 indicators += f"  {'++' if moms.get(p, False) else '--':>4}"
 
-            pos = self.positions.get(sym)
-            if pos:
-                pos_pnl = (price - pos.entry_price) * pos.quantity
-                pnl_str = f"LONG {'+'if pos_pnl>=0 else ''}${pos_pnl:,.0f}"
-            elif align == 6:
-                pnl_str = "READY"
+            # Check positions on both layers
+            pos_1d = self.positions.get(f"{sym}_1d")
+            pos_4h = self.positions.get(f"{sym}_4h")
+            parts = []
+            if pos_1d:
+                pnl = (price - pos_1d.entry_price) * pos_1d.quantity
+                parts.append(f"1D:{'+'if pnl>=0 else ''}${pnl:,.0f}")
+            if pos_4h:
+                pnl = (price - pos_4h.entry_price) * pos_4h.quantity
+                parts.append(f"4H:{'+'if pnl>=0 else ''}${pnl:,.0f}")
+            if not parts:
+                pnl_str = "READY" if align_1d == 6 else "FLAT"
             else:
-                pnl_str = "FLAT"
+                pnl_str = " ".join(parts)
 
-            print(f"  {sym:<6} ${price:>10,.2f} {align:>7}/6 {indicators}  {pnl_str}")
+            print(f"  {sym:<6} ${price:>10,.2f} {align_1d:>3}/6 {align_4h:>3}/6{indicators}  {pnl_str}")
 
         if self.trades:
             print(f"{'─'*70}")
@@ -412,11 +508,12 @@ class CascadeLiveBot:
         self._write_state_file()
 
     async def run(self):
-        """Main loop — poll every 60s, act on daily candle closes."""
+        """Main loop — poll every 60s, act on daily + 4h candle closes."""
         self.initialize()
         self._print_status()
 
-        log.info("Entering main loop (polling every 60s, acting on daily close)...")
+        tf_str = "daily + 4h" if self.dual_tf else "daily"
+        log.info(f"Entering main loop (polling every 60s, {tf_str})...")
 
         while self._running:
             try:
@@ -425,6 +522,10 @@ class CascadeLiveBot:
                 if self._is_daily_close():
                     self.last_daily_check = time.time()
                     self._process_daily_signals()
+
+                if self.dual_tf and self._is_4h_close():
+                    self.last_4h_check = time.time()
+                    self._process_4h_signals()
 
                 self._print_status()
 
@@ -477,15 +578,19 @@ def main():
         help="Symbols to trade (default: 8 OOS-validated coins, LINK+DOT dropped)",
     )
     ap.add_argument("--balance", type=float, default=10000, help="Starting balance (default: $10,000)")
-    ap.add_argument("--position-frac", type=float, default=0.10, help="Fraction of equity per position (default: 0.10)")
+    ap.add_argument("--position-frac", type=float, default=0.10, help="Daily layer: fraction of equity per position (default: 0.10)")
+    ap.add_argument("--position-frac-4h", type=float, default=0.05, help="4h layer: fraction of equity per position (default: 0.05)")
     ap.add_argument("--voice", action="store_true", help="Enable TTS announcements")
+    ap.add_argument("--no-4h", action="store_true", help="Disable 4h layer (daily only)")
     args = ap.parse_args()
 
     bot = CascadeLiveBot(
         symbols=args.symbols,
         balance=args.balance,
         position_frac=args.position_frac,
+        position_frac_4h=args.position_frac_4h,
         voice=args.voice,
+        dual_tf=not args.no_4h,
     )
 
     def handle_signal(sig, frame):
