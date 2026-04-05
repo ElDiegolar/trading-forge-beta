@@ -333,6 +333,9 @@ DASHBOARD_HTML = r"""
     </div>
   </div>
 
+  <div class="section-title">PORTFOLIO MAP</div>
+  <div id="coin-tiles" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;padding:0 24px 16px;"></div>
+
   <div class="section-title">ASSET NODES <span style="color:var(--text-dim);font-size:9px">// CLICK TO INSPECT</span></div>
   <div class="coin-grid" id="coins-container">
     <div class="coin-card"><div style="color:var(--text-dim)">Connecting to neural network...</div></div>
@@ -499,18 +502,64 @@ socket.on('state_update', (data) => {
   });
   document.getElementById('coins-container').innerHTML = html;
 
-  // Trades
-  let trHtml = '';
+  // ── Portfolio Map Tiles ──
+  let tilesHtml = '';
+  data.symbols.forEach(sym => {
+    const pos1d = positions[sym+'_1d'] || positions[sym] || null;
+    const pos4h = positions[sym+'_4h'] || null;
+    const nPos = (pos1d?1:0) + (pos4h?1:0);
+    const totalPnl = (pos1d?pos1d.pnl:0) + (pos4h?pos4h.pnl:0);
+    const a = (alignment[sym]||{}).alignment||0;
+
+    let bg, borderCol;
+    if (nPos > 0) {
+      bg = totalPnl >= 0 ? 'rgba(57,255,20,0.08)' : 'rgba(255,45,106,0.08)';
+      borderCol = totalPnl >= 0 ? 'var(--neon-green)' : 'var(--neon-pink)';
+    } else if (a === 6) {
+      bg = 'rgba(255,230,0,0.05)'; borderCol = 'var(--neon-yellow)';
+    } else {
+      bg = 'var(--bg-card)'; borderCol = 'var(--border)';
+    }
+
+    const pnlColor = totalPnl >= 0 ? 'var(--neon-green)' : 'var(--neon-pink)';
+    const pnlStr = nPos > 0 ? `<div style="font-family:Orbitron;font-size:14px;font-weight:700;color:${pnlColor};margin-top:4px">${totalPnl>=0?'+':''}$${totalPnl.toFixed(0)}</div>` : '';
+    const posStr = nPos > 0 ? `<div style="font-size:10px;color:var(--text-dim)">${nPos} position${nPos>1?'s':''}</div>` : `<div style="font-size:10px;color:var(--text-dim)">${a}/6</div>`;
+
+    tilesHtml += `<div onclick="openDetail('${sym}')" style="cursor:pointer;background:${bg};border:1px solid ${borderCol};border-radius:4px;padding:10px;text-align:center;transition:box-shadow 0.2s" onmouseenter="this.style.boxShadow='0 0 12px ${borderCol}40'" onmouseleave="this.style.boxShadow='none'">
+      <div style="font-family:Orbitron;font-size:13px;font-weight:700;color:${COIN_COLORS[sym]||'var(--neon-cyan)'};letter-spacing:2px">${sym}</div>
+      ${posStr}
+      ${pnlStr}
+    </div>`;
+  });
+  document.getElementById('coin-tiles').innerHTML = tilesHtml;
+
+  // ── Execution Log: open positions + closed trades ──
+  let logHtml = '';
+
+  // Show open entries first
+  Object.entries(positions).forEach(([key, pos]) => {
+    const sym = key.split('_')[0];
+    const tf = key.includes('_') ? key.split('_')[1].toUpperCase() : '1D';
+    const pnlCls = (pos.pnl||0) >= 0 ? 'trade-pnl-pos' : 'trade-pnl-neg';
+    logHtml += `<div class="trade-row">
+      <span class="trade-sym">${sym}</span>
+      <span class="badge badge-long" style="font-size:8px;padding:2px 6px">${tf} OPEN</span>
+      <span>@ $${pos.entry.toLocaleString()}</span>
+      <span class="${pnlCls}">${(pos.pnl||0)>=0?'+':''}$${(pos.pnl||0).toFixed(2)} unrlzd</span>
+    </div>`;
+  });
+
+  // Then closed trades
   trades.slice(-15).reverse().forEach(t => {
     const cls = t.pnl>0?'trade-pnl-pos':'trade-pnl-neg';
     const ts = t.exit_time?new Date(t.exit_time*1000).toLocaleDateString():'';
-    trHtml += `<div class="trade-row">
+    logHtml += `<div class="trade-row">
       <span class="trade-sym">${t.symbol}</span><span>${ts}</span>
       <span class="${cls}">${t.pnl>=0?'+':''}$${t.pnl.toFixed(2)} (${t.pnl_pct.toFixed(1)}%)</span>
       <span class="trade-reason">${t.reason||''}</span>
     </div>`;
   });
-  document.getElementById('trades-list').innerHTML = trHtml||'<div style="color:var(--text-dim)">No executions recorded</div>';
+  document.getElementById('trades-list').innerHTML = logHtml||'<div style="color:var(--text-dim)">No activity</div>';
 });
 
 // ══════════════════════════════════════════════
