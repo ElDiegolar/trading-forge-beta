@@ -346,7 +346,7 @@ DASHBOARD_HTML = r"""
   </div>
 
   <div class="footer">
-    CASCADE HARMONIC ENGINE v1.0 // OOS SHARPE 0.842 // CALMAR 1.065 // 10-NODE VALIDATED
+    CASCADE V2 DUAL-TF // OOS SHARPE 1.103 // CALMAR 1.456 // CHORD-WEIGHTED // 8 NODES
   </div>
 </div>
 
@@ -432,7 +432,7 @@ socket.on('state_update', (data) => {
   document.getElementById('trade-count').textContent = trades.length;
   document.getElementById('wr-line').textContent = `W:${wins} L:${losses} HIT:${wr}%`;
 
-  // Coin cards
+  // Coin cards — merge _1d and _4h positions per symbol
   const alignment = data.alignment||{};
   const prices = data.prices||{};
   let html = '';
@@ -440,21 +440,47 @@ socket.on('state_update', (data) => {
     const a = alignment[sym]||{};
     const moms = a.momentums||{};
     const align = a.alignment||0;
+    const align4h = a.alignment_4h||0;
     const price = prices[sym]||0;
-    const pos = positions[sym];
-    const inPos = !!pos;
-    const cardClass = inPos?'active':(align===6?'ready':'');
-    let badge = '';
-    if (inPos) { const pv=pos.pnl||0; badge=`<span class="badge badge-long">${pv>=0?'+':''}$${pv.toFixed(0)}</span>`; }
-    else if (align===6) badge='<span class="badge badge-ready">READY</span>';
-    else badge='<span class="badge badge-flat">IDLE</span>';
+
+    // Find positions for this coin (could be SYM_1d, SYM_4h, or legacy SYM)
+    const pos1d = positions[sym+'_1d'] || positions[sym] || null;
+    const pos4h = positions[sym+'_4h'] || null;
+    const hasPos = !!pos1d || !!pos4h;
+
+    const cardClass = hasPos?'active':(align===6?'ready':'');
+
+    // Badge: show each layer
+    let badges = '';
+    if (pos1d) {
+      const pv = pos1d.pnl||0;
+      badges += `<span class="badge badge-long">1D ${pv>=0?'+':''}$${pv.toFixed(0)}</span> `;
+    }
+    if (pos4h) {
+      const pv = pos4h.pnl||0;
+      badges += `<span class="badge badge-long" style="background:rgba(0,255,249,0.15);color:var(--neon-cyan);border-color:var(--neon-cyan)">4H ${pv>=0?'+':''}$${pv.toFixed(0)}</span> `;
+    }
+    if (!hasPos) {
+      badges = align===6 ? '<span class="badge badge-ready">READY</span>' : '<span class="badge badge-flat">IDLE</span>';
+    }
+
     let alignClass = 'val-red';
     if (align===6) alignClass='val-green'; else if (align>=4) alignClass='val-yellow'; else if (align>=2) alignClass='val-cyan';
+
+    // Alignment display: show both TFs
+    const alignStr = align4h > 0 ? `${align}/6 <span style="color:var(--text-dim);font-size:12px">4h:${align4h}/6</span>` : `${align}/6`;
+
     let dots = '';
     PERIODS.forEach(p => {
       const on = moms[String(p)]||false;
       dots += `<div class="mom-dot ${on?'mom-on':'mom-off'}"><span>${p}d</span></div>`;
     });
+
+    // Position info lines
+    let posInfo = '';
+    if (pos1d) posInfo += `<div class="pos-info">1D ENTRY $${pos1d.entry.toLocaleString()} // QTY ${pos1d.qty.toFixed(6)}</div>`;
+    if (pos4h) posInfo += `<div class="pos-info" style="color:var(--neon-cyan)">4H ENTRY $${pos4h.entry.toLocaleString()} // QTY ${pos4h.qty.toFixed(6)}</div>`;
+
     html += `
       <div class="coin-card ${cardClass}" onclick="openDetail('${sym}')">
         <div class="coin-header">
@@ -463,12 +489,12 @@ socket.on('state_update', (data) => {
             <span class="coin-price">$${price.toLocaleString('en-US',{maximumFractionDigits:2})}</span>
           </div>
           <div style="display:flex;align-items:center;gap:10px">
-            <span class="align-score ${alignClass}">${align}/6</span>
-            ${badge}
+            <span class="align-score ${alignClass}">${alignStr}</span>
+            ${badges}
           </div>
         </div>
         <div class="mom-row">${dots}</div>
-        ${inPos?`<div class="pos-info">ENTRY $${pos.entry.toLocaleString()} // QTY ${pos.qty.toFixed(6)}</div>`:''}
+        ${posInfo}
       </div>`;
   });
   document.getElementById('coins-container').innerHTML = html;
@@ -519,16 +545,17 @@ async function openDetail(sym) {
   });
   document.getElementById('detail-mom-dots').innerHTML = dotsHtml;
 
-  // Badge
-  const pos = (lastState.positions||{})[sym];
-  if (pos) {
-    const pv = pos.pnl||0;
-    document.getElementById('detail-badge').innerHTML = `<span class="badge badge-long">LONG ${pv>=0?'+':''}$${pv.toFixed(0)}</span>`;
-  } else if (align===6) {
-    document.getElementById('detail-badge').innerHTML = '<span class="badge badge-ready">READY</span>';
-  } else {
-    document.getElementById('detail-badge').innerHTML = `<span class="badge badge-flat">${align}/6</span>`;
+  // Badge — check both layers
+  const allPos = lastState.positions||{};
+  const pos1d = allPos[sym+'_1d'] || allPos[sym] || null;
+  const pos4h = allPos[sym+'_4h'] || null;
+  let detBadge = '';
+  if (pos1d) { const pv=pos1d.pnl||0; detBadge += `<span class="badge badge-long">1D ${pv>=0?'+':''}$${pv.toFixed(0)}</span> `; }
+  if (pos4h) { const pv=pos4h.pnl||0; detBadge += `<span class="badge badge-long" style="background:rgba(0,255,249,0.15);color:var(--neon-cyan);border-color:var(--neon-cyan)">4H ${pv>=0?'+':''}$${pv.toFixed(0)}</span> `; }
+  if (!pos1d && !pos4h) {
+    detBadge = align===6 ? '<span class="badge badge-ready">READY</span>' : `<span class="badge badge-flat">${align}/6</span>`;
   }
+  document.getElementById('detail-badge').innerHTML = detBadge;
 
   // Build chart legend
   let legendHtml = '<div class="legend-item"><div class="legend-swatch" style="background:#c8ddf0"></div>Price</div>';
@@ -631,8 +658,9 @@ async function loadChart(sym) {
       momentumLines[period] = lineSeries;
     });
 
-    // Add entry marker if in position
-    const pos = (lastState.positions||{})[sym];
+    // Add entry markers if in position (check both layers)
+    const posAll = lastState.positions||{};
+    const pos = posAll[sym+'_1d'] || posAll[sym] || posAll[sym+'_4h'] || null;
     if (pos) {
       const entryTime = Math.floor((pos.entry_time || Date.now()/1000));
       // Find nearest candle
