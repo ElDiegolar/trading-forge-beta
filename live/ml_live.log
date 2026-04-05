@@ -889,3 +889,58 @@ Traceback (most recent call last):
   File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
     print(f"{'─'*60}")
 OSError: [Errno 22] Invalid argument
+2026-04-05 01:05:26,827 [ERROR] ml_live: Loop error: [Errno 22] Invalid argument
+Traceback (most recent call last):
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 495, in run
+    self._print_status()
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
+    print(f"{'─'*60}")
+OSError: [Errno 22] Invalid argument
+2026-04-05 01:14:19,570 [ERROR] ml_live: Loop error: [Errno 22] Invalid argument
+Traceback (most recent call last):
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 495, in run
+    self._print_status()
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
+    print(f"{'─'*60}")
+OSError: [Errno 22] Invalid argument
+2026-04-05 01:23:11,839 [ERROR] ml_live: Loop error: [Errno 22] Invalid argument
+Traceback (most recent call last):
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 495, in run
+    self._print_status()
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
+    print(f"{'─'*60}")
+OSError: [Errno 22] Invalid argument
+2026-04-05 01:32:04,144 [ERROR] ml_live: Loop error: [Errno 22] Invalid argument
+Traceback (most recent call last):
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 495, in run
+    self._print_status()
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
+    print(f"{'─'*60}")
+OSError: [Errno 22] Invalid argument
+2026-04-05 01:40:56,419 [ERROR] ml_live: Loop error: [Errno 22] Invalid argument
+Traceback (most recent call last):
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 495, in run
+    self._print_status()
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
+    print(f"{'─'*60}")
+OSError: [Errno 22] Invalid argument
+2026-04-05 01:49:49,065 [ERROR] ml_live: Loop error: [Errno 22] Invalid argument
+Traceback (most recent call last):
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 495, in run
+    self._print_status()
+  File "E:\apps\projects\trading-bot\live\ml_live.py", line 414, in _print_status
+    print(f"{'─'*60}")
+OSError: [Errno 22] Invalid argument
+2026-04-05 01:58:41,312 [INFO] ml_live: 4h candle close detected for BTC
+2026-04-05 01:58:41,333 [INFO] ml_signal: Computing geomagnetic features...
+2026-04-05 01:58:41,334 [INFO] ml_backtest:   Fetching GFZ Potsdam geomagnetic data (Kp/Ap/F10.7)...
+2026-04-05 01:58:42,924 [INFO] ml_backtest:   Parsed 34427 days of geomagnetic data
+2026-04-05 01:58:42,940 [INFO] ml_signal: Computing EM slim features...
+2026-04-05 01:58:42,941 [INFO] ml_backtest:   Fetching weather: NYC...
+2026-04-05 01:58:43,518 [INFO] ml_backtest:   Fetching weather: London...
+2026-04-05 01:58:44,030 [INFO] ml_backtest:   Fetching weather: Tokyo...
+2026-04-05 01:58:44,552 [INFO] ml_backtest:   Fetching weather: Singapore...
+2026-04-05 01:58:45,103 [INFO] ml_backtest:   Fetching weather: Sydney...
+2026-04-05 01:58:45,621 [INFO] ml_backtest:   Weather data: 500 days from 5 cities
+2026-04-05 01:58:45,661 [INFO] ml_signal: Fetching derivatives data...
+2026-04-05 01:58:49,904 [INFO] ml_backtest:   funding_rate: 1500 rows

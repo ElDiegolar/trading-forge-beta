@@ -127,3 +127,12 @@
 2026-04-05 00:59:26,849 [INFO] cascade_signal: ADAUSDT initialized: 90 candles, alignment=3/6, signal=FLAT
 2026-04-05 00:59:28,807 [INFO] cascade_live: Initialization complete. Entering main loop.
 2026-04-05 00:59:28,811 [INFO] cascade_live: Entering main loop (polling every 60s, acting on daily close)...
+2026-04-05 01:55:17,507 [INFO] cascade_live: Daily candle check — refreshing all engines...
+2026-04-05 01:55:18,167 [INFO] cascade_signal: BTCUSDT: fetched 90 daily candles
+2026-04-05 01:55:18,785 [INFO] cascade_signal: ETHUSDT: fetched 90 daily candles
+2026-04-05 01:55:19,403 [INFO] cascade_signal: SOLUSDT: fetched 90 daily candles
+2026-04-05 01:55:20,030 [INFO] cascade_signal: BNBUSDT: fetched 90 daily candles
+2026-04-05 01:55:20,663 [INFO] cascade_signal: XRPUSDT: fetched 90 daily candles
+2026-04-05 01:55:21,283 [INFO] cascade_signal: DOGEUSDT: fetched 90 daily candles
+2026-04-05 01:55:21,903 [INFO] cascade_signal: AVAXUSDT: fetched 90 daily candles
+2026-04-05 01:55:22,524 [INFO] cascade_signal: ADAUSDT: fetched 90 daily candles
