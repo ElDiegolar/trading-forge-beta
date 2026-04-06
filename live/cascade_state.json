@@ -1,7 +1,7 @@
 {
   "bot": "cascade",
   "strategy": "[4,5,8,9,13,45] Harmonic Momentum Cascade",
-  "timestamp": "2026-04-06 08:24:41",
+  "timestamp": "2026-04-06 09:08:06",
   "symbols": [
     "BTC",
     "ETH",
@@ -14,50 +14,50 @@
   ],
   "equity": 9998.82,
   "balance": 10000.0,
-  "unrealized": 82.62,
+  "unrealized": 67.13,
   "max_drawdown": 0.01,
   "positions": {
     "BTC_4h": {
       "side": "LONG",
       "entry": 67333.36,
       "qty": 0.011137292268585165,
-      "pnl": 18.92
+      "pnl": 16.81
     },
     "ETH_4h": {
       "side": "LONG",
       "entry": 2110.95,
       "qty": 0.23683217184865002,
-      "pnl": 3.73
+      "pnl": 2.99
     },
     "DOGE_4h": {
       "side": "LONG",
       "entry": 0.09237,
       "qty": 10824.745548639337,
-      "pnl": -1.73
+      "pnl": -4.22
     },
     "AVAX_4h": {
       "side": "LONG",
       "entry": 9.07,
       "qty": 110.24054535036554,
-      "pnl": 39.69
+      "pnl": 34.17
     },
     "ADA_4h": {
       "side": "LONG",
       "entry": 0.2507,
       "qty": 3988.359578491486,
-      "pnl": 23.53
+      "pnl": 20.74
     },
     "SOL_4h": {
       "side": "LONG",
       "entry": 82.03,
       "qty": 6.094610181200874,
-      "pnl": -3.23
+      "pnl": -3.66
     },
     "XRP_4h": {
       "side": "LONG",
       "entry": 1.3379,
       "qty": 373.6758152058507,
-      "pnl": 1.72
+      "pnl": 0.3
     }
   },
   "alignment": {
@@ -167,14 +167,14 @@
     }
   },
   "prices": {
-    "BTC": 69031.9,
-    "ETH": 2126.69,
-    "SOL": 81.5,
-    "BNB": 601.29,
-    "XRP": 1.3425,
-    "DOGE": 0.09221,
-    "AVAX": 9.43,
-    "ADA": 0.2566
+    "BTC": 68842.69,
+    "ETH": 2123.56,
+    "SOL": 81.43,
+    "BNB": 600.22,
+    "XRP": 1.3387,
+    "DOGE": 0.09198,
+    "AVAX": 9.38,
+    "ADA": 0.2559
   },
   "trades": [
     {
