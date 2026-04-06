@@ -1,7 +1,7 @@
 {
   "bot": "cascade",
   "strategy": "[4,5,8,9,13,45] Harmonic Momentum Cascade",
-  "timestamp": "2026-04-05 01:58:28",
+  "timestamp": "2026-04-06 08:24:41",
   "symbols": [
     "BTC",
     "ETH",
@@ -12,40 +12,86 @@
     "AVAX",
     "ADA"
   ],
-  "equity": 10000.0,
+  "equity": 9998.82,
   "balance": 10000.0,
-  "unrealized": 0.0,
-  "max_drawdown": 0.0,
-  "positions": {},
+  "unrealized": 82.62,
+  "max_drawdown": 0.01,
+  "positions": {
+    "BTC_4h": {
+      "side": "LONG",
+      "entry": 67333.36,
+      "qty": 0.011137292268585165,
+      "pnl": 18.92
+    },
+    "ETH_4h": {
+      "side": "LONG",
+      "entry": 2110.95,
+      "qty": 0.23683217184865002,
+      "pnl": 3.73
+    },
+    "DOGE_4h": {
+      "side": "LONG",
+      "entry": 0.09237,
+      "qty": 10824.745548639337,
+      "pnl": -1.73
+    },
+    "AVAX_4h": {
+      "side": "LONG",
+      "entry": 9.07,
+      "qty": 110.24054535036554,
+      "pnl": 39.69
+    },
+    "ADA_4h": {
+      "side": "LONG",
+      "entry": 0.2507,
+      "qty": 3988.359578491486,
+      "pnl": 23.53
+    },
+    "SOL_4h": {
+      "side": "LONG",
+      "entry": 82.03,
+      "qty": 6.094610181200874,
+      "pnl": -3.23
+    },
+    "XRP_4h": {
+      "side": "LONG",
+      "entry": 1.3379,
+      "qty": 373.6758152058507,
+      "pnl": 1.72
+    }
+  },
   "alignment": {
     "BTC": {
-      "alignment": 3,
+      "alignment": 5,
+      "alignment_4h": 6,
       "momentums": {
-        "4": false,
+        "4": true,
         "5": true,
         "8": true,
-        "9": false,
+        "9": true,
         "13": false,
         "45": true
       },
       "in_position": false
     },
     "ETH": {
-      "alignment": 5,
+      "alignment": 4,
+      "alignment_4h": 6,
       "momentums": {
         "4": false,
         "5": true,
         "8": true,
         "9": true,
-        "13": true,
+        "13": false,
         "45": true
       },
       "in_position": false
     },
     "SOL": {
-      "alignment": 0,
+      "alignment": 1,
+      "alignment_4h": 6,
       "momentums": {
-        "4": false,
+        "4": true,
         "5": false,
         "8": false,
         "9": false,
@@ -56,6 +102,7 @@
     },
     "BNB": {
       "alignment": 0,
+      "alignment_4h": 5,
       "momentums": {
         "4": false,
         "5": false,
@@ -68,6 +115,7 @@
     },
     "XRP": {
       "alignment": 0,
+      "alignment_4h": 6,
       "momentums": {
         "4": false,
         "5": false,
@@ -80,35 +128,38 @@
     },
     "DOGE": {
       "alignment": 3,
+      "alignment_4h": 5,
       "momentums": {
-        "4": false,
-        "5": true,
+        "4": true,
+        "5": false,
         "8": true,
-        "9": false,
-        "13": true,
+        "9": true,
+        "13": false,
         "45": false
       },
       "in_position": false
     },
     "AVAX": {
       "alignment": 4,
+      "alignment_4h": 6,
       "momentums": {
-        "4": true,
+        "4": false,
         "5": true,
         "8": true,
-        "9": false,
+        "9": true,
         "13": false,
         "45": true
       },
       "in_position": false
     },
     "ADA": {
-      "alignment": 3,
+      "alignment": 4,
+      "alignment_4h": 6,
       "momentums": {
         "4": true,
         "5": true,
         "8": true,
-        "9": false,
+        "9": true,
         "13": false,
         "45": false
       },
@@ -116,14 +167,25 @@
     }
   },
   "prices": {
-    "BTC": 67303.0,
-    "ETH": 2065.76,
-    "SOL": 80.82,
-    "BNB": 593.53,
-    "XRP": 1.3157,
-    "DOGE": 0.09205,
-    "AVAX": 8.99,
-    "ADA": 0.248
+    "BTC": 69031.9,
+    "ETH": 2126.69,
+    "SOL": 81.5,
+    "BNB": 601.29,
+    "XRP": 1.3425,
+    "DOGE": 0.09221,
+    "AVAX": 9.43,
+    "ADA": 0.2566
   },
-  "trades": []
+  "trades": [
+    {
+      "symbol": "ETHUSDT",
+      "side": "LONG",
+      "entry": 2058.72,
+      "exit": 2056.32,
+      "pnl": -1.18,
+      "pnl_pct": -0.24,
+      "reason": "cascade_max_hold: held 539 bars >= 78",
+      "exit_time": 1775361475.7776277
+    }
+  ]
 }

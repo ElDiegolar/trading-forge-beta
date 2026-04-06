@@ -36,9 +36,14 @@ class CascadeConfig:
     ccxt_symbol: str       # e.g. "BTC/USDT"
     periods: List[int] = field(default_factory=lambda: list(PERIODS))
     interval: str = "1d"
-    history_days: int = 90  # need at least 45 bars + buffer
+    history_days: int = 200  # need vol window buffer
     exit_threshold: int = 3   # exit when alignment drops to <= this (soft exit)
     max_hold_bars: int = 13   # force exit after N bars (0 = unlimited)
+    # Vol scaling (optional risk layer — cuts DD ~6% points, -0.02 Sharpe)
+    vol_scaling: bool = False
+    target_vol: float = 0.30      # annualized target
+    vol_window: int = 126         # rolling window for vol calc
+    vol_scale_cap: float = 1.5    # max size multiplier
 
 
 class CascadeSignalEngine:
@@ -187,6 +192,26 @@ class CascadeSignalEngine:
                 )
 
         return None
+
+    def get_vol_scale(self) -> float:
+        """
+        Barroso-Santa-Clara volatility scaling factor.
+        Returns target_vol / trailing_vol, clamped to [0.1, vol_scale_cap].
+        Used to scale position size based on recent realized volatility.
+        Only meaningful when cfg.vol_scaling is True.
+        """
+        if not self.cfg.vol_scaling or self.df is None or len(self.df) < self.cfg.vol_window + 1:
+            return 1.0
+        close = self.df["close"].values
+        rets = np.diff(close) / close[:-1]
+        window = rets[-self.cfg.vol_window:]
+        if len(window) < 10:
+            return 1.0
+        realized_vol = float(np.std(window) * np.sqrt(365))
+        if realized_vol < 1e-6:
+            return 1.0
+        scale = self.cfg.target_vol / realized_vol
+        return max(0.1, min(scale, self.cfg.vol_scale_cap))
 
     def _compute_atr(self, period: int = 14) -> float:
         """Compute ATR for position sizing reference."""

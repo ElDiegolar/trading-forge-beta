@@ -168,16 +168,19 @@ class CascadeLiveBot:
         self,
         symbols: List[str],
         balance: float = 10000.0,
-        position_frac: float = 0.10,  # daily layer: 10% per position
-        position_frac_4h: float = 0.05,  # 4h layer: 5% per position
+        position_frac: float = 0.10,
+        position_frac_4h: float = 0.05,
         voice: bool = False,
         dual_tf: bool = True,
+        vol_scaling: bool = False,
+        target_vol: float = 0.30,
     ):
         self.symbols = symbols
         self.balance = balance
         self.position_frac = position_frac
         self.position_frac_4h = position_frac_4h
         self.dual_tf = dual_tf
+        self.vol_scaling = vol_scaling
 
         # Signal engines — daily (one per symbol)
         self.engines: Dict[str, CascadeSignalEngine] = {}
@@ -185,7 +188,10 @@ class CascadeLiveBot:
             binance_sym = f"{sym}USDT"
             ccxt_sym = f"{sym}/USDT"
             cfg = CascadeConfig(symbol=binance_sym, ccxt_symbol=ccxt_sym,
-                                interval="1d", exit_threshold=3, max_hold_bars=13)
+                                interval="1d", history_days=200,
+                                exit_threshold=3, max_hold_bars=13,
+                                vol_scaling=vol_scaling, target_vol=target_vol,
+                                vol_window=126, vol_scale_cap=1.5)
             self.engines[sym] = CascadeSignalEngine(cfg)
 
         # Signal engines — 4h (one per symbol)
@@ -196,7 +202,9 @@ class CascadeLiveBot:
                 ccxt_sym = f"{sym}/USDT"
                 cfg = CascadeConfig(symbol=binance_sym, ccxt_symbol=ccxt_sym,
                                     interval="4h", history_days=90,
-                                    exit_threshold=3, max_hold_bars=78)
+                                    exit_threshold=3, max_hold_bars=78,
+                                    vol_scaling=vol_scaling, target_vol=target_vol,
+                                    vol_window=126, vol_scale_cap=1.5)
                 self.engines_4h[sym] = CascadeSignalEngine(cfg)
 
         self.executor = CascadePaperExecutor()
@@ -271,18 +279,19 @@ class CascadeLiveBot:
                 price = self._get_price(sym)
                 if price > 0:
                     mult = self._chord_size_mult(engine)
-                    qty = (self.equity * self.position_frac * mult) / price
+                    vs = engine.get_vol_scale()
+                    qty = (self.equity * self.position_frac * mult * vs) / price
                     signal = Signal(
                         symbol=engine.cfg.symbol, side=Side.LONG,
                         mode=SignalMode.MOMENTUM, strength=1.0,
                         entry_price=price, sl_price=0.0, tp_price=0.0,
                         atr=engine._compute_atr(), regime=Regime.TRENDING,
-                        reasons=[f"startup_1d: aligned 6/6, chord={mult:.1f}x"],
+                        reasons=[f"startup_1d: aligned 6/6, chord={mult:.1f}x, vol={vs:.2f}x"],
                     )
                     engine.in_position = True
                     pos = self.executor.open_position(signal, qty)
                     self.positions[pos_key] = pos
-                    log.info("  %s_1d: ENTERING at startup (6/6, chord=%.1fx @ %.2f)", sym, mult, price)
+                    log.info("  %s_1d: ENTERING at startup (chord=%.1fx vol=%.2fx @ %.2f)", sym, mult, vs, price)
 
         # Check startup positions — 4h
         if self.dual_tf:
@@ -292,18 +301,19 @@ class CascadeLiveBot:
                     price = self._get_price(sym)
                     if price > 0:
                         mult = self._chord_size_mult(engine)
-                        qty = (self.equity * self.position_frac_4h * mult) / price
+                        vs = engine.get_vol_scale()
+                        qty = (self.equity * self.position_frac_4h * mult * vs) / price
                         signal = Signal(
                             symbol=engine.cfg.symbol, side=Side.LONG,
                             mode=SignalMode.MOMENTUM, strength=1.0,
                             entry_price=price, sl_price=0.0, tp_price=0.0,
                             atr=engine._compute_atr(), regime=Regime.TRENDING,
-                            reasons=[f"startup_4h: aligned 6/6, chord={mult:.1f}x"],
+                            reasons=[f"startup_4h: aligned 6/6, chord={mult:.1f}x, vol={vs:.2f}x"],
                         )
                         engine.in_position = True
                         pos = self.executor.open_position(signal, qty)
                         self.positions[pos_key] = pos
-                        log.info("  %s_4h: ENTERING at startup (6/6, chord=%.1fx @ %.2f)", sym, mult, price)
+                        log.info("  %s_4h: ENTERING at startup (chord=%.1fx vol=%.2fx @ %.2f)", sym, mult, vs, price)
 
         tf_str = "daily + 4h" if self.dual_tf else "daily"
         self.tts.speak(
@@ -331,12 +341,13 @@ class CascadeLiveBot:
 
             if signal.side == Side.LONG and pos_key not in self.positions:
                 mult = self._chord_size_mult(engine)
-                qty = (self.equity * frac * mult) / current_price
+                vol_scale = engine.get_vol_scale()
+                qty = (self.equity * frac * mult * vol_scale) / current_price
                 signal.entry_price = current_price
-                signal.reasons.append(f"chord={mult:.1f}x")
+                signal.reasons.append(f"chord={mult:.1f}x vol={vol_scale:.2f}x")
                 pos = self.executor.open_position(signal, qty)
                 self.positions[pos_key] = pos
-                self.tts.speak(f"Entering {sym} {tf_label} at {current_price:.0f}. Chord {mult:.0f}x.")
+                self.tts.speak(f"Entering {sym} {tf_label}. Chord {mult:.0f}x, vol scale {vol_scale:.1f}.")
 
             elif signal.side == Side.SHORT and pos_key in self.positions:
                 pos = self.positions[pos_key]
@@ -582,6 +593,8 @@ def main():
     ap.add_argument("--position-frac-4h", type=float, default=0.05, help="4h layer: fraction of equity per position (default: 0.05)")
     ap.add_argument("--voice", action="store_true", help="Enable TTS announcements")
     ap.add_argument("--no-4h", action="store_true", help="Disable 4h layer (daily only)")
+    ap.add_argument("--vol-scaling", action="store_true", help="Enable Barroso-Santa-Clara vol scaling (cuts DD ~6pp)")
+    ap.add_argument("--target-vol", type=float, default=0.30, help="Annualized target volatility for vol scaling")
     args = ap.parse_args()
 
     bot = CascadeLiveBot(
@@ -591,6 +604,8 @@ def main():
         position_frac_4h=args.position_frac_4h,
         voice=args.voice,
         dual_tf=not args.no_4h,
+        vol_scaling=args.vol_scaling,
+        target_vol=args.target_vol,
     )
 
     def handle_signal(sig, frame):
