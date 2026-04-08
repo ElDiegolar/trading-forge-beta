@@ -270,12 +270,16 @@ class CascadeLiveBot:
                 log.info(f"  Loading {sym} 4h...")
                 engine.initialize()
 
+        # Restore prior engine state (in_position + entry_timestamp) if state file exists
+        self._restore_engine_states()
+
         self._fetch_live_prices()
 
         # Check startup positions — daily
+        # Skip if engine was restored as already in-position (avoid double-entry / lost entry price).
         for sym, engine in self.engines.items():
             pos_key = f"{sym}_1d"
-            if engine.alignment == 6 and pos_key not in self.positions:
+            if engine.alignment == 6 and pos_key not in self.positions and not engine.in_position:
                 price = self._get_price(sym)
                 if price > 0:
                     mult = self._chord_size_mult(engine)
@@ -288,16 +292,16 @@ class CascadeLiveBot:
                         atr=engine._compute_atr(), regime=Regime.TRENDING,
                         reasons=[f"startup_1d: aligned 6/6, chord={mult:.1f}x, vol={vs:.2f}x"],
                     )
-                    engine.in_position = True
                     pos = self.executor.open_position(signal, qty)
                     self.positions[pos_key] = pos
+                    engine.confirm_entry()
                     log.info("  %s_1d: ENTERING at startup (chord=%.1fx vol=%.2fx @ %.2f)", sym, mult, vs, price)
 
         # Check startup positions — 4h
         if self.dual_tf:
             for sym, engine in self.engines_4h.items():
                 pos_key = f"{sym}_4h"
-                if engine.alignment == 6 and pos_key not in self.positions:
+                if engine.alignment == 6 and pos_key not in self.positions and not engine.in_position:
                     price = self._get_price(sym)
                     if price > 0:
                         mult = self._chord_size_mult(engine)
@@ -310,9 +314,9 @@ class CascadeLiveBot:
                             atr=engine._compute_atr(), regime=Regime.TRENDING,
                             reasons=[f"startup_4h: aligned 6/6, chord={mult:.1f}x, vol={vs:.2f}x"],
                         )
-                        engine.in_position = True
                         pos = self.executor.open_position(signal, qty)
                         self.positions[pos_key] = pos
+                        engine.confirm_entry()
                         log.info("  %s_4h: ENTERING at startup (chord=%.1fx vol=%.2fx @ %.2f)", sym, mult, vs, price)
 
         tf_str = "daily + 4h" if self.dual_tf else "daily"
@@ -343,10 +347,14 @@ class CascadeLiveBot:
                 mult = self._chord_size_mult(engine)
                 vol_scale = engine.get_vol_scale()
                 qty = (self.equity * frac * mult * vol_scale) / current_price
+                if qty <= 0:
+                    log.warning("%s %s entry skipped — qty=%.6f", sym, tf_label, qty)
+                    continue
                 signal.entry_price = current_price
                 signal.reasons.append(f"chord={mult:.1f}x vol={vol_scale:.2f}x")
                 pos = self.executor.open_position(signal, qty)
                 self.positions[pos_key] = pos
+                engine.confirm_entry()  # only flip engine state after successful open
                 self.tts.speak(f"Entering {sym} {tf_label}. Chord {mult:.0f}x, vol scale {vol_scale:.1f}.")
 
             elif signal.side == Side.SHORT and pos_key in self.positions:
@@ -354,6 +362,7 @@ class CascadeLiveBot:
                 reason = signal.reasons[0] if signal.reasons else "CASCADE_EXIT"
                 trade = self.executor.close_position(pos, current_price, reason)
                 self._record_trade(trade, pos_key)
+                engine.confirm_exit()
                 self.tts.speak(f"Exit {sym} {tf_label}. {trade.pnl_pct:+.1f} percent.")
 
     def _process_daily_signals(self):
@@ -370,6 +379,51 @@ class CascadeLiveBot:
         dd = (self.peak_equity - self.equity) / self.peak_equity * 100
         self.max_drawdown = max(self.max_drawdown, dd)
         del self.positions[pos_key]
+
+    def _restore_engine_states(self):
+        """Reload prior bot state from cascade_state.json:
+        - engine in_position + entry_timestamp (anchored to timestamps)
+        - equity, balance, peak_equity, max_drawdown (so realized PnL survives restart)
+        Without this, every restart silently resets equity to the starting balance,
+        masking real losses.
+        """
+        state_path = Path(__file__).parent / "cascade_state.json"
+        if not state_path.exists():
+            return
+        try:
+            prior = json.loads(state_path.read_text())
+        except Exception as e:
+            log.warning("Could not read prior cascade_state.json: %s", e)
+            return
+
+        # Restore account-level state. Guard against missing keys (older state files).
+        prior_equity = prior.get("equity")
+        if prior_equity is not None:
+            self.equity = float(prior_equity)
+            self.balance = float(prior.get("balance", self.balance))
+            self.peak_equity = float(prior.get("peak_equity", self.equity))
+            self.max_drawdown = float(prior.get("max_drawdown", 0.0))
+            log.info(
+                "  account state restored: equity=$%.2f balance=$%.2f peak=$%.2f dd=%.1f%%",
+                self.equity, self.balance, self.peak_equity, self.max_drawdown,
+            )
+
+        states_1d = prior.get("engine_states_1d", {}) or {}
+        for sym, engine in self.engines.items():
+            if sym in states_1d:
+                engine.load_state(states_1d[sym])
+                if engine.in_position:
+                    log.info("  %s_1d: restored in-position state, bars_held=%d",
+                             sym, engine.bars_held)
+
+        if self.dual_tf:
+            states_4h = prior.get("engine_states_4h", {}) or {}
+            for sym, engine in self.engines_4h.items():
+                if sym in states_4h:
+                    engine.load_state(states_4h[sym])
+                    if engine.in_position:
+                        log.info("  %s_4h: restored in-position state, bars_held=%d",
+                                 sym, engine.bars_held)
 
     def _write_state_file(self):
         """Write shared state JSON for the web dashboard."""
@@ -396,6 +450,12 @@ class CascadeLiveBot:
                 "in_position": s["in_position"],
             }
 
+        # Engine state persistence (for restart recovery)
+        engine_states_1d = {sym: e.to_state() for sym, e in self.engines.items()}
+        engine_states_4h = (
+            {sym: e.to_state() for sym, e in self.engines_4h.items()} if self.dual_tf else {}
+        )
+
         state = {
             "bot": "cascade",
             "strategy": "[4,5,8,9,13,45] Harmonic Momentum Cascade",
@@ -403,9 +463,12 @@ class CascadeLiveBot:
             "symbols": self.symbols,
             "equity": round(self.equity, 2),
             "balance": round(self.balance, 2),
+            "peak_equity": round(self.peak_equity, 2),
             "unrealized": round(unrealized, 2),
             "max_drawdown": round(self.max_drawdown, 2),
             "positions": positions_data,
+            "engine_states_1d": engine_states_1d,
+            "engine_states_4h": engine_states_4h,
             "alignment": alignment_data,
             "prices": {s: self._get_price(s) for s in self.symbols},
             "trades": [
@@ -422,20 +485,21 @@ class CascadeLiveBot:
         state_path.write_text(json.dumps(state, indent=2))
 
     def _is_daily_close(self) -> bool:
-        """Check if we're near a daily candle close (00:00 UTC)."""
+        """Fire only AFTER the daily bar has closed (00:00–00:05 UTC).
+        Pre-close firing is forbidden — it would act on an in-progress bar."""
         now = time.time()
         secs_into_day = now % 86400
-        near_close = secs_into_day < 300 or secs_into_day > 86100
+        post_close = secs_into_day < 300  # 5 min after 00:00 UTC
         time_since_check = now - self.last_daily_check
-        return near_close and time_since_check > 600
+        return post_close and time_since_check > 600
 
     def _is_4h_close(self) -> bool:
-        """Check if we're near a 4h candle close."""
+        """Fire only AFTER a 4h bar has closed (first 3 min of new bar)."""
         now = time.time()
         secs_into_4h = now % (4 * 3600)
-        near_close = secs_into_4h < 180 or secs_into_4h > (4 * 3600 - 180)
+        post_close = secs_into_4h < 180
         time_since_check = now - self.last_4h_check
-        return near_close and time_since_check > 300
+        return post_close and time_since_check > 300
 
     def _print_status(self):
         """Console dashboard."""
