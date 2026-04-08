@@ -82,8 +82,36 @@ class CascadeSignalEngine:
             "LONG" if self.alignment == 6 else "FLAT",
         )
 
+    # Cap the rolling cache at max(periods) + safety buffer.
+    # The momentum check only needs close[-1] vs close[-1-max(p)], so a tight cap
+    # bounds memory and keeps recompute fast. ATR + vol_window override the floor
+    # if vol scaling is on.
+    def _cache_cap(self) -> int:
+        floor = max(self.cfg.periods) + 20
+        if self.cfg.vol_scaling:
+            floor = max(floor, self.cfg.vol_window + 5)
+        return floor
+
+    def _drop_inprogress_bar(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Drop the still-forming last bar so signals only see closed candles."""
+        if df is None or len(df) == 0:
+            return df
+        bar_secs = INTERVAL_SECONDS.get(self.cfg.interval, 86400)
+        last_open = df["timestamp"].iloc[-1].timestamp()
+        if last_open + bar_secs > time.time() + 1:
+            return df.iloc[:-1].reset_index(drop=True)
+        return df
+
+    def _trim_cache(self) -> None:
+        """Bound the rolling cache to _cache_cap() bars to keep memory tight."""
+        cap = self._cache_cap()
+        if self.df is not None and len(self.df) > cap:
+            self.df = self.df.iloc[-cap:].reset_index(drop=True)
+
     def _fetch_candles(self):
-        """Download daily OHLCV from Binance via ccxt."""
+        """Bootstrap fetch — full history paginated download. Used on initialize()
+        and as a fallback when the cache is empty / corrupted. After this, prefer
+        the incremental top-up via _fetch_recent()."""
         since_ms = int((time.time() - self.cfg.history_days * 86400) * 1000)
         all_candles = []
         while True:
@@ -104,19 +132,65 @@ class CascadeSignalEngine:
         df = pd.DataFrame(all_candles, columns=["timestamp", "open", "high", "low", "close", "volume"])
         df["timestamp"] = pd.to_datetime(df["timestamp"], unit="ms")
         df = df.drop_duplicates(subset="timestamp").sort_values("timestamp").reset_index(drop=True)
-
-        # Drop the in-progress (not yet closed) last bar to prevent look-ahead.
-        # Binance returns the currently forming candle as the last row; signals must
-        # only act on closed bars to match the backtest kernel.
-        bar_secs = INTERVAL_SECONDS.get(self.cfg.interval, 86400)
-        if len(df) > 0:
-            last_open = df["timestamp"].iloc[-1].timestamp()
-            if last_open + bar_secs > time.time() + 1:
-                df = df.iloc[:-1].reset_index(drop=True)
+        df = self._drop_inprogress_bar(df)
 
         self.df = df
+        self._trim_cache()
         self._last_fetch = time.time()
-        log.info("%s: fetched %d closed %s candles", self.cfg.symbol, len(df), self.cfg.interval)
+        log.info(
+            "%s: bootstrap fetch %d closed %s candles (cap=%d)",
+            self.cfg.symbol, len(self.df), self.cfg.interval, self._cache_cap(),
+        )
+
+    def _fetch_recent(self, n_bars: int = 5) -> int:
+        """Incremental top-up: fetch only the last `n_bars` candles, dedupe-merge
+        into the cache, drop the in-progress bar, and trim to cap.
+
+        Returns the number of NEW closed bars appended (0 if nothing new).
+        Falls back to a full bootstrap fetch on any error.
+        """
+        if self.df is None or len(self.df) == 0:
+            self._fetch_candles()
+            return 0
+
+        try:
+            recent = self.exchange.fetch_ohlcv(
+                self.cfg.ccxt_symbol,
+                timeframe=self.cfg.interval,
+                limit=max(2, n_bars),
+            )
+        except Exception as e:
+            log.warning("%s: incremental fetch failed (%s) — falling back to bootstrap", self.cfg.symbol, e)
+            self._fetch_candles()
+            return 0
+
+        if not recent:
+            self._last_fetch = time.time()
+            return 0
+
+        new_df = pd.DataFrame(recent, columns=["timestamp", "open", "high", "low", "close", "volume"])
+        new_df["timestamp"] = pd.to_datetime(new_df["timestamp"], unit="ms")
+
+        old_last = self.df["timestamp"].iloc[-1]
+        merged = pd.concat([self.df, new_df], ignore_index=True)
+        merged = (
+            merged.drop_duplicates(subset="timestamp", keep="last")
+            .sort_values("timestamp")
+            .reset_index(drop=True)
+        )
+        merged = self._drop_inprogress_bar(merged)
+
+        self.df = merged
+        self._trim_cache()
+        self._last_fetch = time.time()
+
+        appended = int((self.df["timestamp"] > old_last).sum())
+        if appended > 0:
+            log.info(
+                "%s: +%d new %s bar(s) (cache=%d/%d)",
+                self.cfg.symbol, appended, self.cfg.interval, len(self.df), self._cache_cap(),
+            )
+        return appended
 
     def _compute_momentum(self):
         """Compute momentum for each period: close > close[N bars ago]."""
@@ -133,12 +207,16 @@ class CascadeSignalEngine:
         self.alignment = sum(1 for v in self.momentums.values() if v)
 
     def refresh(self) -> bool:
-        """Re-fetch candles and recompute. Returns True if data changed."""
-        old_len = len(self.df) if self.df is not None else 0
-        self._fetch_candles()
+        """Top up the rolling cache with the latest closed candles and recompute
+        momentum. Uses an incremental fetch (5 bars) instead of re-pulling the
+        full history every cycle. Returns True if at least one new bar landed."""
+        if self.df is None or len(self.df) == 0:
+            self._fetch_candles()
+            self._compute_momentum()
+            return True
+        appended = self._fetch_recent(n_bars=5)
         self._compute_momentum()
-        new_len = len(self.df) if self.df is not None else 0
-        return new_len != old_len
+        return appended > 0
 
     def _compute_bars_held(self) -> int:
         """Bars elapsed since entry, anchored to timestamps (survives restart/refetch)."""
