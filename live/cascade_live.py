@@ -357,13 +357,25 @@ class CascadeLiveBot:
                 engine.confirm_entry()  # only flip engine state after successful open
                 self.tts.speak(f"Entering {sym} {tf_label}. Chord {mult:.0f}x, vol scale {vol_scale:.1f}.")
 
-            elif signal.side == Side.SHORT and pos_key in self.positions:
-                pos = self.positions[pos_key]
-                reason = signal.reasons[0] if signal.reasons else "CASCADE_EXIT"
-                trade = self.executor.close_position(pos, current_price, reason)
-                self._record_trade(trade, pos_key)
-                engine.confirm_exit()
-                self.tts.speak(f"Exit {sym} {tf_label}. {trade.pnl_pct:+.1f} percent.")
+            elif signal.side == Side.SHORT:
+                if pos_key in self.positions:
+                    pos = self.positions[pos_key]
+                    reason = signal.reasons[0] if signal.reasons else "CASCADE_EXIT"
+                    trade = self.executor.close_position(pos, current_price, reason)
+                    self._record_trade(trade, pos_key)
+                    engine.confirm_exit()
+                    self.tts.speak(f"Exit {sym} {tf_label}. {trade.pnl_pct:+.1f} percent.")
+                else:
+                    # Phantom position safety net: engine thinks it's in but the
+                    # executor has no record (e.g. restart restored engine state
+                    # without the positions dict). Clear the engine flag so the
+                    # same exit signal doesn't fire every cycle forever.
+                    log.warning(
+                        "%s %s: phantom exit — engine in_position but no executor "
+                        "position; clearing engine state",
+                        sym, tf_label,
+                    )
+                    engine.confirm_exit()
 
     def _process_daily_signals(self):
         self._process_signals(self.engines, "1d", self.position_frac)
@@ -425,6 +437,31 @@ class CascadeLiveBot:
                         log.info("  %s_4h: restored in-position state, bars_held=%d",
                                  sym, engine.bars_held)
 
+        # Restore the executor's positions dict from disk. This used to be
+        # missing — engines were marked in_position but the positions dict was
+        # empty, so the exit branch in _process_signals silently skipped every
+        # close (the "phantom positions" v2.1 bug).
+        prior_positions = prior.get("positions", {}) or {}
+        for pos_key, p in prior_positions.items():
+            try:
+                side_val = p.get("side", "long")
+                side = Side.LONG if str(side_val).lower() in ("long", "buy") else Side.SHORT
+                self.positions[pos_key] = Position(
+                    symbol=pos_key.split("_")[0],
+                    side=side,
+                    entry_price=float(p["entry"]),
+                    quantity=float(p["qty"]),
+                    sl_price=float(p.get("sl_price", 0.0)),
+                    tp_price=float(p.get("tp_price", 0.0)),
+                    entry_time=float(p.get("entry_time", time.time())),
+                )
+                log.info(
+                    "  position restored: %s entry=%.4f qty=%.6f",
+                    pos_key, float(p["entry"]), float(p["qty"]),
+                )
+            except (KeyError, ValueError, TypeError) as e:
+                log.warning("  could not restore position %s: %s", pos_key, e)
+
     def _write_state_file(self):
         """Write shared state JSON for the web dashboard."""
         unrealized = 0.0
@@ -437,6 +474,8 @@ class CascadeLiveBot:
             positions_data[pos_key] = {
                 "side": pos.side.value, "entry": pos.entry_price,
                 "qty": pos.quantity, "pnl": round(pnl, 2),
+                "sl_price": pos.sl_price, "tp_price": pos.tp_price,
+                "entry_time": pos.entry_time,
             }
 
         alignment_data = {}
