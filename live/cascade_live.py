@@ -218,6 +218,9 @@ class CascadeLiveBot:
         # State — positions keyed as "SYM_1d" or "SYM_4h"
         self.positions: Dict[str, Position] = {}
         self.trades: List[Trade] = []
+        # Append-only log of entry+exit events for the dashboard chart markers.
+        # Capped at 500 entries on write to keep the state file small.
+        self.trade_events: List[dict] = []
         self.equity = balance
         self.peak_equity = balance
         self.max_drawdown = 0.0
@@ -295,6 +298,10 @@ class CascadeLiveBot:
                     pos = self.executor.open_position(signal, qty)
                     self.positions[pos_key] = pos
                     engine.confirm_entry()
+                    self._record_event(
+                        symbol=sym, layer="1d", kind="entry", price=price,
+                        qty=qty, reason="startup_aligned_6/6", alignment=6,
+                    )
                     log.info("  %s_1d: ENTERING at startup (chord=%.1fx vol=%.2fx @ %.2f)", sym, mult, vs, price)
 
         # Check startup positions — 4h
@@ -317,6 +324,10 @@ class CascadeLiveBot:
                         pos = self.executor.open_position(signal, qty)
                         self.positions[pos_key] = pos
                         engine.confirm_entry()
+                        self._record_event(
+                            symbol=sym, layer="4h", kind="entry", price=price,
+                            qty=qty, reason="startup_aligned_6/6", alignment=6,
+                        )
                         log.info("  %s_4h: ENTERING at startup (chord=%.1fx vol=%.2fx @ %.2f)", sym, mult, vs, price)
 
         tf_str = "daily + 4h" if self.dual_tf else "daily"
@@ -355,6 +366,11 @@ class CascadeLiveBot:
                 pos = self.executor.open_position(signal, qty)
                 self.positions[pos_key] = pos
                 engine.confirm_entry()  # only flip engine state after successful open
+                self._record_event(
+                    symbol=sym, layer=tf_label, kind="entry", price=current_price,
+                    qty=qty, reason=f"cascade_entry chord={mult:.1f}x vol={vol_scale:.2f}x",
+                    alignment=engine.alignment,
+                )
                 self.tts.speak(f"Entering {sym} {tf_label}. Chord {mult:.0f}x, vol scale {vol_scale:.1f}.")
 
             elif signal.side == Side.SHORT:
@@ -384,8 +400,31 @@ class CascadeLiveBot:
         if self.dual_tf:
             self._process_signals(self.engines_4h, "4h", self.position_frac_4h)
 
+    def _record_event(self, *, symbol: str, layer: str, kind: str, price: float,
+                       qty: float = 0.0, reason: str = "", pnl: float = 0.0,
+                       pnl_pct: float = 0.0, alignment: int = 0) -> None:
+        """Append an entry/exit event for the dashboard chart markers."""
+        self.trade_events.append({
+            "symbol": symbol,
+            "layer": layer,                       # "1d" | "4h"
+            "kind": kind,                         # "entry" | "exit"
+            "price": float(price),
+            "qty": float(qty),
+            "reason": reason,
+            "pnl": round(float(pnl), 2),
+            "pnl_pct": round(float(pnl_pct), 2),
+            "alignment": int(alignment),
+            "timestamp": time.time(),
+        })
+
     def _record_trade(self, trade: Trade, pos_key: str):
         self.trades.append(trade)
+        sym, layer = (pos_key.split("_") + ["?"])[:2]
+        self._record_event(
+            symbol=sym, layer=layer, kind="exit",
+            price=trade.exit_price, qty=trade.quantity,
+            reason=trade.exit_reason, pnl=trade.pnl, pnl_pct=trade.pnl_pct,
+        )
         self.equity += trade.pnl
         self.peak_equity = max(self.peak_equity, self.equity)
         dd = (self.peak_equity - self.equity) / self.peak_equity * 100
@@ -437,6 +476,12 @@ class CascadeLiveBot:
                         log.info("  %s_4h: restored in-position state, bars_held=%d",
                                  sym, engine.bars_held)
 
+        # Restore the trade-event log so the dashboard chart markers survive a restart.
+        prior_events = prior.get("trade_events", []) or []
+        if prior_events:
+            self.trade_events = list(prior_events)
+            log.info("  trade events restored: %d", len(self.trade_events))
+
         # Restore the executor's positions dict from disk. This used to be
         # missing — engines were marked in_position but the positions dict was
         # empty, so the exit branch in _process_signals silently skipped every
@@ -446,6 +491,7 @@ class CascadeLiveBot:
             try:
                 side_val = p.get("side", "long")
                 side = Side.LONG if str(side_val).lower() in ("long", "buy") else Side.SHORT
+                entry_time = float(p.get("entry_time", time.time()))
                 self.positions[pos_key] = Position(
                     symbol=pos_key.split("_")[0],
                     side=side,
@@ -453,12 +499,30 @@ class CascadeLiveBot:
                     quantity=float(p["qty"]),
                     sl_price=float(p.get("sl_price", 0.0)),
                     tp_price=float(p.get("tp_price", 0.0)),
-                    entry_time=float(p.get("entry_time", time.time())),
+                    entry_time=entry_time,
                 )
                 log.info(
                     "  position restored: %s entry=%.4f qty=%.6f",
                     pos_key, float(p["entry"]), float(p["qty"]),
                 )
+                # Backfill an entry event for the dashboard chart marker if the
+                # trade_events log doesn't already have one for this open
+                # position. Lets us draw markers for positions that were opened
+                # before the trade_events feature existed.
+                sym, layer = (pos_key.split("_") + ["?"])[:2]
+                already = any(
+                    ev.get("symbol") == sym and ev.get("layer") == layer
+                    and ev.get("kind") == "entry"
+                    and abs(ev.get("timestamp", 0) - entry_time) < 86400
+                    for ev in self.trade_events
+                )
+                if not already:
+                    self.trade_events.append({
+                        "symbol": sym, "layer": layer, "kind": "entry",
+                        "price": float(p["entry"]), "qty": float(p["qty"]),
+                        "reason": "restored_open", "pnl": 0.0, "pnl_pct": 0.0,
+                        "alignment": 6, "timestamp": entry_time,
+                    })
             except (KeyError, ValueError, TypeError) as e:
                 log.warning("  could not restore position %s: %s", pos_key, e)
 
@@ -509,6 +573,7 @@ class CascadeLiveBot:
             "engine_states_1d": engine_states_1d,
             "engine_states_4h": engine_states_4h,
             "alignment": alignment_data,
+            "trade_events": self.trade_events[-500:],
             "prices": {s: self._get_price(s) for s in self.symbols},
             "trades": [
                 {

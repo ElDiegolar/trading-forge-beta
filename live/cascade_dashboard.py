@@ -370,6 +370,14 @@ DASHBOARD_HTML = r"""
     <div class="chart-legend" id="chart-legend"></div>
     <div id="chart-container"></div>
   </div>
+
+  <!-- Per-coin trade history table (1d + 4h events for the selected symbol) -->
+  <div class="trades-section" style="margin-top:16px;padding:0 24px 24px 24px">
+    <div class="section-title">TRADE HISTORY <span id="detail-trade-count" style="color:var(--text-dim);font-size:11px;margin-left:8px"></span></div>
+    <div class="trades-panel" id="detail-trades">
+      <div style="color:var(--text-dim)">No events recorded for this coin</div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -625,6 +633,51 @@ function closeDetail() {
 // ESC key
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
 
+function renderDetailTrades(sym, events) {
+  // Render newest-first table of entries + exits with PnL, layer, reason
+  const host = document.getElementById('detail-trades');
+  const counter = document.getElementById('detail-trade-count');
+  if (!events || events.length === 0) {
+    host.innerHTML = '<div style="color:var(--text-dim)">No events recorded for this coin</div>';
+    if (counter) counter.textContent = '';
+    return;
+  }
+  const sorted = [...events].sort((a, b) => (b.timestamp||0) - (a.timestamp||0));
+  if (counter) counter.textContent = `(${sorted.length} events)`;
+  let html = `<table style="width:100%;border-collapse:collapse;font-family:'Share Tech Mono',monospace;font-size:11px">
+    <thead><tr style="color:var(--text-dim);border-bottom:1px solid var(--border)">
+      <th style="text-align:left;padding:6px 8px">TIME</th>
+      <th style="text-align:left;padding:6px 8px">LAYER</th>
+      <th style="text-align:left;padding:6px 8px">EVENT</th>
+      <th style="text-align:right;padding:6px 8px">PRICE</th>
+      <th style="text-align:right;padding:6px 8px">PNL</th>
+      <th style="text-align:right;padding:6px 8px">P&L %</th>
+      <th style="text-align:left;padding:6px 8px">REASON</th>
+    </tr></thead><tbody>`;
+  for (const ev of sorted.slice(0, 30)) {
+    const dt = new Date((ev.timestamp||0) * 1000);
+    const ts = `${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+    const isExit = ev.kind === 'exit';
+    const isWin = (ev.pnl||0) > 0;
+    const eventColor = isExit ? (isWin ? 'var(--neon-green)' : 'var(--neon-pink)') : (ev.layer === '4h' ? 'var(--neon-cyan)' : 'var(--neon-green)');
+    const eventLabel = isExit ? 'EXIT' : 'ENTRY';
+    const pnlStr = isExit ? `${(ev.pnl||0) >= 0 ? '+' : ''}$${(ev.pnl||0).toFixed(2)}` : '—';
+    const pnlPctStr = isExit ? `${(ev.pnl_pct||0) >= 0 ? '+' : ''}${(ev.pnl_pct||0).toFixed(2)}%` : '—';
+    const reason = (ev.reason || '').replace(/_/g, ' ');
+    html += `<tr style="border-bottom:1px solid #111d30">
+      <td style="padding:6px 8px;color:var(--text-mid)">${ts}</td>
+      <td style="padding:6px 8px;color:${ev.layer === '4h' ? 'var(--neon-cyan)' : 'var(--neon-green)'}">${(ev.layer||'').toUpperCase()}</td>
+      <td style="padding:6px 8px;color:${eventColor};font-weight:700">${eventLabel}</td>
+      <td style="padding:6px 8px;text-align:right;color:var(--text-bright)">$${(ev.price||0).toLocaleString(undefined,{maximumFractionDigits:4})}</td>
+      <td style="padding:6px 8px;text-align:right;color:${isExit ? (isWin ? 'var(--neon-green)' : 'var(--neon-pink)') : 'var(--text-dim)'}">${pnlStr}</td>
+      <td style="padding:6px 8px;text-align:right;color:${isExit ? (isWin ? 'var(--neon-green)' : 'var(--neon-pink)') : 'var(--text-dim)'}">${pnlPctStr}</td>
+      <td style="padding:6px 8px;color:var(--text-mid);font-size:10px">${reason}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  host.innerHTML = html;
+}
+
 async function loadChart(sym) {
   const container = document.getElementById('chart-container');
   container.innerHTML = '';
@@ -707,24 +760,85 @@ async function loadChart(sym) {
       momentumLines[period] = lineSeries;
     });
 
-    // Add entry markers if in position (check both layers)
-    const posAll = lastState.positions||{};
-    const pos = posAll[sym+'_1d'] || posAll[sym] || posAll[sym+'_4h'] || null;
-    if (pos) {
-      const entryTime = Math.floor((pos.entry_time || Date.now()/1000));
-      // Find nearest candle
-      let nearestCandle = candles[candles.length-1];
-      for (const c of candles) {
-        if (c.time >= entryTime) { nearestCandle = c; break; }
+    // ── Build entry/exit markers from the persisted trade_events log ──
+    // The bot writes both entries and exits with their layer (1d|4h), reason,
+    // and PnL. We snap each event timestamp to the nearest daily candle so they
+    // line up cleanly even on the 1d chart for 4h events.
+    const allEvents = (lastState.trade_events || []).filter(ev => ev.symbol === sym);
+    const candleByTime = candles.map(c => c.time);
+    function snapToCandle(epochSec) {
+      // Binary search for the nearest candle <= epochSec, fall back to first/last
+      if (!candleByTime.length) return null;
+      if (epochSec <= candleByTime[0]) return candleByTime[0];
+      if (epochSec >= candleByTime[candleByTime.length-1]) return candleByTime[candleByTime.length-1];
+      let lo = 0, hi = candleByTime.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (candleByTime[mid] === epochSec) return candleByTime[mid];
+        if (candleByTime[mid] < epochSec) lo = mid + 1;
+        else hi = mid - 1;
       }
-      candleSeries.setMarkers([{
-        time: nearestCandle.time,
-        position: 'belowBar',
-        color: '#39ff14',
-        shape: 'arrowUp',
-        text: `ENTRY $${pos.entry.toLocaleString()}`,
-      }]);
+      // hi is the largest index with time <= epochSec
+      return candleByTime[Math.max(0, hi)];
     }
+
+    const markers = [];
+    // Group multiple events on the same candle so they don't visually overlap
+    const seenEntry = new Set(), seenExit = new Set();
+    for (const ev of allEvents) {
+      const t = snapToCandle(Math.floor(ev.timestamp));
+      if (t == null) continue;
+      const key = `${ev.kind}:${ev.layer}:${t}`;
+      if (ev.kind === 'entry') {
+        if (seenEntry.has(key)) continue;
+        seenEntry.add(key);
+        markers.push({
+          time: t,
+          position: 'belowBar',
+          color: ev.layer === '4h' ? '#00fff9' : '#39ff14',
+          shape: 'arrowUp',
+          text: `${ev.layer.toUpperCase()} ENTRY $${(ev.price||0).toLocaleString(undefined,{maximumFractionDigits:2})}`,
+        });
+      } else if (ev.kind === 'exit') {
+        if (seenExit.has(key)) continue;
+        seenExit.add(key);
+        const sign = (ev.pnl_pct||0) >= 0 ? '+' : '';
+        markers.push({
+          time: t,
+          position: 'aboveBar',
+          color: (ev.pnl_pct||0) >= 0 ? '#39ff14' : '#ff2d6a',
+          shape: 'arrowDown',
+          text: `${ev.layer.toUpperCase()} EXIT ${sign}${(ev.pnl_pct||0).toFixed(1)}%`,
+        });
+      }
+    }
+
+    // Also overlay any LIVE open positions (no exit yet) so the chart always
+    // marks the current entry point even if the persisted entry event was lost.
+    const posAll = lastState.positions || {};
+    for (const layer of ['1d', '4h']) {
+      const pos = posAll[`${sym}_${layer}`];
+      if (!pos) continue;
+      const t = snapToCandle(Math.floor(pos.entry_time || (Date.now()/1000)));
+      if (t == null) continue;
+      const key = `entry:${layer}:${t}`;
+      if (seenEntry.has(key)) continue;
+      seenEntry.add(key);
+      markers.push({
+        time: t,
+        position: 'belowBar',
+        color: layer === '4h' ? '#00fff9' : '#39ff14',
+        shape: 'arrowUp',
+        text: `${layer.toUpperCase()} OPEN $${(pos.entry||0).toLocaleString(undefined,{maximumFractionDigits:2})}`,
+      });
+    }
+
+    // LightweightCharts requires markers in chronological order
+    markers.sort((a, b) => a.time - b.time);
+    candleSeries.setMarkers(markers);
+
+    // Render the trade history table for this symbol (newest first)
+    renderDetailTrades(sym, allEvents);
 
     chart.timeScale().fitContent();
   } catch (err) {
