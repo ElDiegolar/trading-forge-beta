@@ -1,0 +1,112 @@
+{
+  "comment": "LTF strategy configs derived from 5yr CUDA sweep (2026-04-12)",
+  "global": {
+    "starting_balance": 10000,
+    "risk_per_trade_pct": 2.0,
+    "max_total_exposure_pct": 50,
+    "commission_per_side": 0.0006,
+    "poll_interval_sec": 60,
+    "reentry_cooldown_bars": 3
+  },
+  "strategies": [
+    {
+      "coin": "ETHUSDT",
+      "ccxt_symbol": "ETH/USDT",
+      "timeframe": "5m",
+      "strategy": "vwap_reversion",
+      "tier": 1,
+      "params": {
+        "vwap_window": 12,
+        "dev_threshold_pct": 2.0,
+        "sl_pct": 1.0,
+        "tp_pct": 1.5,
+        "max_hold_bars": 48
+      },
+      "sweep_oos": {
+        "sharpe_ann": 0.44,
+        "pnl_pct": 5.5,
+        "trades": 80,
+        "win_rate": 54,
+        "max_dd": 7.0
+      }
+    },
+    {
+      "coin": "ADAUSDT",
+      "ccxt_symbol": "ADA/USDT",
+      "timeframe": "15m",
+      "strategy": "multi_factor",
+      "tier": 1,
+      "params": {
+        "ema_fast": 8,
+        "ema_slow": 30,
+        "bb_period": 20,
+        "bb_std": 2.5,
+        "rsi_period": 14,
+        "vol_sma_period": 20,
+        "score_threshold": 0.5,
+        "sl_pct": 0.5,
+        "tp_pct": 2.0,
+        "max_hold_bars": 30
+      },
+      "sweep_oos": {
+        "sharpe_ann": 0.64,
+        "pnl_pct": 6.3,
+        "trades": 54,
+        "win_rate": 33,
+        "max_dd": 6.3
+      }
+    },
+    {
+      "coin": "XRPUSDT",
+      "ccxt_symbol": "XRP/USDT",
+      "timeframe": "15m",
+      "strategy": "multi_factor",
+      "tier": 2,
+      "params": {
+        "ema_fast": 8,
+        "ema_slow": 30,
+        "bb_period": 20,
+        "bb_std": 2.5,
+        "rsi_period": 14,
+        "vol_sma_period": 20,
+        "score_threshold": 0.5,
+        "sl_pct": 0.5,
+        "tp_pct": 1.0,
+        "max_hold_bars": 30
+      },
+      "sweep_oos": {
+        "sharpe_ann": 1.52,
+        "pnl_pct": 9.8,
+        "trades": 51,
+        "win_rate": 53,
+        "max_dd": 3.9
+      }
+    },
+    {
+      "coin": "DOGEUSDT",
+      "ccxt_symbol": "DOGE/USDT",
+      "timeframe": "15m",
+      "strategy": "multi_factor",
+      "tier": 2,
+      "params": {
+        "ema_fast": 8,
+        "ema_slow": 50,
+        "bb_period": 30,
+        "bb_std": 2.5,
+        "rsi_period": 14,
+        "vol_sma_period": 20,
+        "score_threshold": 0.5,
+        "sl_pct": 0.5,
+        "tp_pct": 2.0,
+        "max_hold_bars": 30
+      },
+      "sweep_oos": {
+        "sharpe_ann": 1.58,
+        "pnl_pct": 16.1,
+        "trades": 50,
+        "win_rate": 40,
+        "max_dd": 4.6
+      }
+    }
+  ]
+}
