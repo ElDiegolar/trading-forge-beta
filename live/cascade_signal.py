@@ -45,6 +45,10 @@ class CascadeConfig:
     history_days: int = 200  # need vol window buffer
     exit_threshold: int = 3   # exit when alignment drops to <= this (soft exit)
     max_hold_bars: int = 13   # force exit after N bars (0 = unlimited)
+    # Re-entry cooldown: after an exit, suppress new entries for N bars.
+    # Prevents whipsaw on coins that briefly spike to 6/6 alignment then
+    # immediately break (e.g. AVAX 4h: 3 losers in 56h without cooldown).
+    reentry_cooldown_bars: int = 3  # 0 = disabled
     # Vol scaling (optional risk layer — cuts DD ~6% points, -0.02 Sharpe)
     vol_scaling: bool = False
     target_vol: float = 0.30      # annualized target
@@ -69,6 +73,7 @@ class CascadeSignalEngine:
         self.in_position: bool = False
         self.entry_timestamp: float = 0.0     # epoch seconds of bar at entry (anchored, not index)
         self.bars_held: int = 0               # bars since entry (recomputed from timestamps)
+        self._last_exit_timestamp: float = 0.0  # epoch seconds of last exit bar (for cooldown)
         self._last_fetch: float = 0
 
     def initialize(self):
@@ -218,12 +223,19 @@ class CascadeSignalEngine:
         self._compute_momentum()
         return appended > 0
 
+    def _bars_since(self, epoch_sec: float) -> int:
+        """Count bars strictly after a given epoch timestamp. Generic helper
+        used by both bars_held and cooldown checks."""
+        if epoch_sec <= 0 or self.df is None or len(self.df) == 0:
+            return 0
+        ts = self.df["timestamp"].astype("int64") // 10**9
+        return int((ts > epoch_sec).sum())
+
     def _compute_bars_held(self) -> int:
         """Bars elapsed since entry, anchored to timestamps (survives restart/refetch)."""
-        if not self.in_position or self.entry_timestamp <= 0 or self.df is None or len(self.df) == 0:
+        if not self.in_position or self.entry_timestamp <= 0:
             return 0
-        ts = self.df["timestamp"].astype("int64") // 10**9  # epoch seconds
-        return int((ts > self.entry_timestamp).sum())
+        return self._bars_since(self.entry_timestamp)
 
     def generate_signal(self) -> Optional[Signal]:
         """
@@ -245,6 +257,17 @@ class CascadeSignalEngine:
         self.bars_held = self._compute_bars_held()
 
         if not self.in_position and all_bullish:
+            # Re-entry cooldown: suppress entry if we just exited this engine
+            # within the last N bars to avoid whipsaw (e.g. AVAX 4h pattern).
+            if self.cfg.reentry_cooldown_bars > 0 and self._last_exit_timestamp > 0:
+                bars_since_exit = self._bars_since(self._last_exit_timestamp)
+                if bars_since_exit < self.cfg.reentry_cooldown_bars:
+                    log.info(
+                        "COOLDOWN %s | alignment=6/6 but only %d/%d bars since last exit — suppressed",
+                        self.cfg.symbol, bars_since_exit, self.cfg.reentry_cooldown_bars,
+                    )
+                    return None
+
             log.info(
                 "SIGNAL LONG %s | alignment=6/6 | price=%.2f | %s",
                 self.cfg.symbol, current_price, self._momentum_str(),
@@ -270,8 +293,9 @@ class CascadeSignalEngine:
                 broken = [p for p, v in self.momentums.items() if not v]
                 exit_reason = f"cascade_soft_exit: alignment={self.alignment}/6 <= {self.cfg.exit_threshold}, broken={broken}"
 
-            # Max hold exit
-            elif self.cfg.max_hold_bars > 0 and self.bars_held >= self.cfg.max_hold_bars:
+            # Max hold exit — independent check (not elif) so it can't be
+            # skipped when soft_exit doesn't fire on the exact boundary bar.
+            if not exit_reason and self.cfg.max_hold_bars > 0 and self.bars_held >= self.cfg.max_hold_bars:
                 exit_reason = f"cascade_max_hold: held {self.bars_held} bars >= {self.cfg.max_hold_bars}"
 
             if exit_reason:
@@ -304,8 +328,13 @@ class CascadeSignalEngine:
         self.bars_held = 0
 
     def confirm_exit(self) -> None:
-        """Mark engine as flat."""
+        """Mark engine as flat and record exit timestamp for cooldown."""
         self.in_position = False
+        # Anchor cooldown to the last closed bar's timestamp (same as entry anchor)
+        if self.df is not None and len(self.df) > 0:
+            self._last_exit_timestamp = float(self.df["timestamp"].iloc[-1].timestamp())
+        else:
+            self._last_exit_timestamp = time.time()
         self.entry_timestamp = 0.0
         self.bars_held = 0
 
@@ -314,6 +343,7 @@ class CascadeSignalEngine:
         return {
             "in_position": self.in_position,
             "entry_timestamp": self.entry_timestamp,
+            "last_exit_timestamp": self._last_exit_timestamp,
         }
 
     def load_state(self, state: dict) -> None:
@@ -322,6 +352,7 @@ class CascadeSignalEngine:
             return
         self.in_position = bool(state.get("in_position", False))
         self.entry_timestamp = float(state.get("entry_timestamp", 0.0))
+        self._last_exit_timestamp = float(state.get("last_exit_timestamp", 0.0))
         self.bars_held = self._compute_bars_held()
 
     def get_vol_scale(self) -> float:
