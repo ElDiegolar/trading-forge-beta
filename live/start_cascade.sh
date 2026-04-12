@@ -28,12 +28,19 @@ python cascade_dashboard.py --port $DASH_PORT &
 DASH_PID=$!
 sleep 2
 
-# Start bot in foreground
-echo "[2/2] Starting cascade bot..."
+# Start LTF bot in background (all tiers)
+echo "[2/3] Starting LTF bot (ETH 5m VWAP + ADA/XRP/DOGE 15m multi-factor)..."
+python ltf_live.py &
+LTF_PID=$!
+sleep 2
+
+# Start cascade bot in foreground
+echo "[3/3] Starting cascade bot..."
 echo ""
 python cascade_live.py --symbols $SYMBOLS --balance $BALANCE "$@"
 
 # Cleanup
-echo "Stopping dashboard..."
+echo "Stopping dashboard + LTF bot..."
 kill $DASH_PID 2>/dev/null
+kill $LTF_PID 2>/dev/null
 echo "Done."
