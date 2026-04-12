@@ -29,6 +29,7 @@ CORS(app)
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 
 STATE_FILE = Path(__file__).parent / "cascade_state.json"
+LTF_STATE_FILE = Path(__file__).parent / "ltf_state.json"
 TRADE_FILE = Path(__file__).parent / "cascade_trades.json"
 
 _state = {}
@@ -44,6 +45,22 @@ def _read_state():
     if TRADE_FILE.exists() and "trades" not in _state:
         try:
             _state["trades"] = json.loads(TRADE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    # Merge LTF bot state so the dashboard can display both bots
+    if LTF_STATE_FILE.exists():
+        try:
+            ltf = json.loads(LTF_STATE_FILE.read_text(encoding="utf-8"))
+            _state["ltf"] = ltf
+            # Merge LTF positions into the main positions dict for chart markers
+            for k, v in ltf.get("positions", {}).items():
+                _state.setdefault("positions", {})[f"ltf_{k}"] = v
+            # Merge LTF trade events for chart markers
+            ltf_events = ltf.get("trade_events", [])
+            _state.setdefault("trade_events", []).extend(ltf_events)
+            # Merge LTF engine status into alignment for tile display
+            for k, eng in ltf.get("engines", {}).items():
+                _state.setdefault("ltf_engines", {})[k] = eng
         except Exception:
             pass
 
@@ -341,6 +358,12 @@ DASHBOARD_HTML = r"""
     <div class="coin-card"><div style="color:var(--text-dim)">Connecting to neural network...</div></div>
   </div>
 
+  <!-- LTF Bot Section -->
+  <div class="section-title" style="margin-top:16px">LTF ENGINES <span style="color:var(--text-dim);font-size:9px">// 5m VWAP + 15m MULTI-FACTOR</span></div>
+  <div id="ltf-engines" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:0 24px 16px;">
+    <div style="color:var(--text-dim);font-size:11px;padding:8px">Waiting for LTF data...</div>
+  </div>
+
   <div class="trades-section">
     <div class="section-title">EXECUTION LOG</div>
     <div class="trades-panel" id="trades-list">
@@ -540,6 +563,42 @@ socket.on('state_update', (data) => {
     </div>`;
   });
   document.getElementById('coin-tiles').innerHTML = tilesHtml;
+
+  // ── LTF Engines Section ──
+  const ltfEngines = data.ltf_engines || {};
+  const ltfPositions = data.ltf ? (data.ltf.positions || {}) : {};
+  let ltfHtml = '';
+  for (const [key, eng] of Object.entries(ltfEngines)) {
+    const parts = key.split('_');
+    const sym = parts[0] || key;
+    const tf = parts[1] || '?';
+    const strat = parts.slice(2).join('_') || '?';
+    const pos = ltfPositions[key] || null;
+    const inPos = eng.in_position || false;
+
+    let bg, borderCol, statusStr;
+    if (inPos && pos) {
+      const pnl = pos.pnl || 0;
+      bg = pnl >= 0 ? 'rgba(57,255,20,0.08)' : 'rgba(255,45,106,0.08)';
+      borderCol = pnl >= 0 ? 'var(--neon-green)' : 'var(--neon-pink)';
+      statusStr = `<div style="font-family:Orbitron;font-size:12px;font-weight:700;color:${pnl>=0?'var(--neon-green)':'var(--neon-pink)'};margin-top:2px">HOLDING ${eng.bars_held||0}b</div>`;
+    } else {
+      bg = 'var(--bg-card)';
+      borderCol = 'var(--neon-cyan)';
+      statusStr = '<div style="font-size:10px;color:var(--text-dim)">FLAT</div>';
+    }
+
+    const stratLabel = strat === 'vwap_reversion' ? 'VWAP REV' : strat === 'multi_factor' ? 'MULTI-F' : strat.toUpperCase();
+
+    ltfHtml += `<div style="background:${bg};border:1px solid ${borderCol};border-radius:4px;padding:10px;text-align:center">
+      <div style="font-family:Orbitron;font-size:13px;font-weight:700;color:var(--neon-cyan);letter-spacing:1px">${sym}</div>
+      <div style="font-size:10px;color:var(--neon-purple);margin:2px 0">${tf.toUpperCase()} ${stratLabel}</div>
+      <div style="font-family:'Share Tech Mono';font-size:12px;color:var(--text-bright)">$${(eng.price||0).toLocaleString(undefined,{maximumFractionDigits:4})}</div>
+      ${statusStr}
+    </div>`;
+  }
+  if (!ltfHtml) ltfHtml = '<div style="color:var(--text-dim);font-size:11px;padding:8px">LTF bot not running</div>';
+  document.getElementById('ltf-engines').innerHTML = ltfHtml;
 
   // ── Execution Log: open positions + closed trades ──
   let logHtml = '';
