@@ -588,13 +588,32 @@ socket.on('state_update', (data) => {
       statusStr = '<div style="font-size:10px;color:var(--text-dim)">FLAT</div>';
     }
 
-    const stratLabel = strat === 'vwap_reversion' ? 'VWAP REV' : strat === 'multi_factor' ? 'MULTI-F' : strat.toUpperCase();
+    const stratLabel = strat === 'vwap_reversion' ? 'VWAP REV' : strat === 'multi_factor' ? 'MULTI-F' : strat === 'ml_v8' ? 'ML v8' : strat.toUpperCase();
+    const stratColor = strat === 'ml_v8' ? 'var(--neon-orange)' : 'var(--neon-purple)';
+
+    // ML-specific: show P(up) prediction + retrain countdown
+    let mlExtra = '';
+    if (strat === 'ml_v8') {
+      const pred = eng.last_prediction || 0;
+      const predPct = (pred * 100).toFixed(1);
+      const predColor = pred > 0.6 ? 'var(--neon-green)' : pred < 0.4 ? 'var(--neon-pink)' : 'var(--text-mid)';
+      const barsSince = eng.bars_since_retrain || 0;
+      const retrainPct = Math.min(100, barsSince / 50).toFixed(0);
+      mlExtra = `<div style="margin-top:3px">
+        <span style="font-family:'Share Tech Mono';font-size:11px;color:${predColor}">P(up)=${predPct}%</span>
+        <div style="margin-top:2px;height:2px;background:var(--border);border-radius:1px;overflow:hidden">
+          <div style="width:${retrainPct}%;height:100%;background:var(--neon-orange)"></div>
+        </div>
+        <div style="font-size:8px;color:var(--text-dim)">retrain ${retrainPct}%</div>
+      </div>`;
+    }
 
     ltfHtml += `<div style="background:${bg};border:1px solid ${borderCol};border-radius:4px;padding:10px;text-align:center">
       <div style="font-family:Orbitron;font-size:13px;font-weight:700;color:var(--neon-cyan);letter-spacing:1px">${sym}</div>
-      <div style="font-size:10px;color:var(--neon-purple);margin:2px 0">${tf.toUpperCase()} ${stratLabel}</div>
+      <div style="font-size:10px;color:${stratColor};margin:2px 0">${tf.toUpperCase()} ${stratLabel}</div>
       <div style="font-family:'Share Tech Mono';font-size:12px;color:var(--text-bright)">$${(eng.price||0).toLocaleString(undefined,{maximumFractionDigits:4})}</div>
       ${statusStr}
+      ${mlExtra}
     </div>`;
   }
   if (!ltfHtml) ltfHtml = '<div style="color:var(--text-dim);font-size:11px;padding:8px">LTF bot not running</div>';
