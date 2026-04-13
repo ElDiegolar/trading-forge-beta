@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from ltf_signal import LTFSignalEngine, LTFConfig, INTERVAL_SECONDS
+from ml_signal_v8 import MLSignalEngine, MLConfig as MLSignalConfig
 from models import Position, Trade, Signal, Side, SignalMode, Regime
 
 log = logging.getLogger("ltf_live")
@@ -81,7 +82,7 @@ class LTFLiveBot:
         self.positions: Dict[str, Position] = {}
         self.trades: List[Trade] = []
         self.trade_events: List[dict] = []
-        self.engines: Dict[str, LTFSignalEngine] = {}
+        self.engines: Dict[str, object] = {}  # LTFSignalEngine or MLSignalEngine
         self._running = True
 
         # Build engines from config
@@ -91,26 +92,46 @@ class LTFLiveBot:
                 continue
             key = f"{strat['coin']}_{strat['timeframe']}_{strat['strategy']}"
             params = strat.get("params", {})
-            cfg = LTFConfig(
-                symbol=strat["coin"],
-                ccxt_symbol=strat["ccxt_symbol"],
-                timeframe=strat["timeframe"],
-                strategy=strat["strategy"],
-                vwap_window=params.get("vwap_window", 12),
-                dev_threshold_pct=params.get("dev_threshold_pct", 2.0),
-                ema_fast=params.get("ema_fast", 8),
-                ema_slow=params.get("ema_slow", 30),
-                bb_period=params.get("bb_period", 20),
-                bb_std=params.get("bb_std", 2.5),
-                rsi_period=params.get("rsi_period", 14),
-                vol_sma_period=params.get("vol_sma_period", 20),
-                score_threshold=params.get("score_threshold", 0.5),
-                sl_pct=params.get("sl_pct", 1.0),
-                tp_pct=params.get("tp_pct", 1.5),
-                max_hold_bars=params.get("max_hold_bars", 48),
-                reentry_cooldown_bars=global_cfg.get("reentry_cooldown_bars", 3),
-            )
-            self.engines[key] = LTFSignalEngine(cfg)
+
+            if strat["strategy"] == "ml_v8":
+                # ML engine
+                ml_cfg = MLSignalConfig(
+                    symbol=strat["coin"],
+                    ccxt_symbol=strat["ccxt_symbol"],
+                    timeframe=strat["timeframe"],
+                    sl_pct=params.get("sl_pct", 0.8),
+                    tp_pct=params.get("tp_pct", 1.5),
+                    long_threshold=params.get("long_threshold", 0.70),
+                    short_threshold=params.get("short_threshold", 0.30),
+                    prediction_horizon=params.get("prediction_horizon", 12),
+                    target_threshold_pct=params.get("target_threshold_pct", 0.5),
+                    min_hold_bars=params.get("min_hold_bars", 8),
+                    retrain_interval=params.get("retrain_interval", 5000),
+                    reentry_cooldown_bars=global_cfg.get("reentry_cooldown_bars", 3),
+                )
+                self.engines[key] = MLSignalEngine(ml_cfg)
+            else:
+                # LTF signal engine (VWAP reversion / multi-factor)
+                cfg = LTFConfig(
+                    symbol=strat["coin"],
+                    ccxt_symbol=strat["ccxt_symbol"],
+                    timeframe=strat["timeframe"],
+                    strategy=strat["strategy"],
+                    vwap_window=params.get("vwap_window", 12),
+                    dev_threshold_pct=params.get("dev_threshold_pct", 2.0),
+                    ema_fast=params.get("ema_fast", 8),
+                    ema_slow=params.get("ema_slow", 30),
+                    bb_period=params.get("bb_period", 20),
+                    bb_std=params.get("bb_std", 2.5),
+                    rsi_period=params.get("rsi_period", 14),
+                    vol_sma_period=params.get("vol_sma_period", 20),
+                    score_threshold=params.get("score_threshold", 0.5),
+                    sl_pct=params.get("sl_pct", 1.0),
+                    tp_pct=params.get("tp_pct", 1.5),
+                    max_hold_bars=params.get("max_hold_bars", 48),
+                    reentry_cooldown_bars=global_cfg.get("reentry_cooldown_bars", 3),
+                )
+                self.engines[key] = LTFSignalEngine(cfg)
 
         self.risk_pct = global_cfg.get("risk_per_trade_pct", 2.0) / 100
         self.max_exposure_pct = global_cfg.get("max_total_exposure_pct", 50) / 100

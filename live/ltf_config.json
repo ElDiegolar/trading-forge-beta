@@ -107,6 +107,106 @@
         "win_rate": 40,
         "max_dd": 4.6
       }
+    },
+    {
+      "coin": "XRPUSDT",
+      "ccxt_symbol": "XRP/USDT",
+      "timeframe": "5m",
+      "strategy": "ml_v8",
+      "tier": 1,
+      "params": {
+        "sl_pct": 0.8,
+        "tp_pct": 1.5,
+        "long_threshold": 0.70,
+        "short_threshold": 0.30,
+        "prediction_horizon": 12,
+        "target_threshold_pct": 0.5,
+        "min_hold_bars": 8,
+        "retrain_interval": 5000
+      },
+      "validation": {
+        "sharpe": 1.20,
+        "return_pct": 1292,
+        "pf": 1.028,
+        "shuffle_edge": 1.20,
+        "survives_2x_fees": true,
+        "profitable_years": "4/5"
+      }
+    },
+    {
+      "coin": "SOLUSDT",
+      "ccxt_symbol": "SOL/USDT",
+      "timeframe": "5m",
+      "strategy": "ml_v8",
+      "tier": 1,
+      "params": {
+        "sl_pct": 0.8,
+        "tp_pct": 1.5,
+        "long_threshold": 0.70,
+        "short_threshold": 0.30,
+        "prediction_horizon": 12,
+        "target_threshold_pct": 0.5,
+        "min_hold_bars": 8,
+        "retrain_interval": 5000
+      },
+      "validation": {
+        "sharpe": 0.94,
+        "return_pct": 567,
+        "pf": 1.024,
+        "shuffle_edge": 0.94,
+        "survives_2x_fees": true,
+        "profitable_years": "3/5"
+      }
+    },
+    {
+      "coin": "DOGEUSDT",
+      "ccxt_symbol": "DOGE/USDT",
+      "timeframe": "5m",
+      "strategy": "ml_v8",
+      "tier": 1,
+      "params": {
+        "sl_pct": 0.8,
+        "tp_pct": 1.5,
+        "long_threshold": 0.70,
+        "short_threshold": 0.30,
+        "prediction_horizon": 12,
+        "target_threshold_pct": 0.5,
+        "min_hold_bars": 8,
+        "retrain_interval": 5000
+      },
+      "validation": {
+        "sharpe": 0.89,
+        "return_pct": 579,
+        "pf": 1.019,
+        "shuffle_edge": 0.89,
+        "survives_2x_fees": true,
+        "profitable_years": "4/5"
+      }
+    },
+    {
+      "coin": "BNBUSDT",
+      "ccxt_symbol": "BNB/USDT",
+      "timeframe": "5m",
+      "strategy": "ml_v8",
+      "tier": 1,
+      "params": {
+        "sl_pct": 0.8,
+        "tp_pct": 1.5,
+        "long_threshold": 0.70,
+        "short_threshold": 0.30,
+        "prediction_horizon": 12,
+        "target_threshold_pct": 0.5,
+        "min_hold_bars": 8,
+        "retrain_interval": 5000
+      },
+      "validation": {
+        "sharpe": 0.45,
+        "return_pct": 64,
+        "pf": 1.016,
+        "shuffle_edge": 0.83,
+        "survives_2x_fees": true,
+        "profitable_years": "3/5"
+      }
     }
   ]
 }
