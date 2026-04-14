@@ -359,9 +359,15 @@ DASHBOARD_HTML = r"""
   </div>
 
   <!-- LTF Bot Section -->
-  <div class="section-title" style="margin-top:16px">LTF ENGINES <span style="color:var(--text-dim);font-size:9px">// 5m VWAP + 15m MULTI-FACTOR</span></div>
+  <div class="section-title" style="margin-top:16px">LTF ENGINES <span style="color:var(--text-dim);font-size:9px">// 5m VWAP + 15m MULTI-FACTOR + SATY ATR</span></div>
   <div id="ltf-engines" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:0 24px 16px;">
     <div style="color:var(--text-dim);font-size:11px;padding:8px">Waiting for LTF data...</div>
+  </div>
+
+  <!-- Saty ATR Detail Section -->
+  <div id="saty-section" style="display:none">
+    <div class="section-title" style="margin-top:16px">SATY ATR LEVELS <span style="color:var(--text-dim);font-size:9px">// FIBONACCI ATR GRID · 8-21-34 EMA RIBBON</span></div>
+    <div id="saty-detail" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;padding:0 24px 16px;"></div>
   </div>
 
   <div class="trades-section">
@@ -588,8 +594,8 @@ socket.on('state_update', (data) => {
       statusStr = '<div style="font-size:10px;color:var(--text-dim)">FLAT</div>';
     }
 
-    const stratLabel = strat === 'vwap_reversion' ? 'VWAP REV' : strat === 'multi_factor' ? 'MULTI-F' : strat === 'ml_v8' ? 'ML v8' : strat.toUpperCase();
-    const stratColor = strat === 'ml_v8' ? 'var(--neon-orange)' : 'var(--neon-purple)';
+    const stratLabel = strat === 'vwap_reversion' ? 'VWAP REV' : strat === 'multi_factor' ? 'MULTI-F' : strat === 'ml_v8' ? 'ML v8' : strat === 'saty_atr' ? 'SATY ATR' : strat.toUpperCase();
+    const stratColor = strat === 'ml_v8' ? 'var(--neon-orange)' : strat === 'saty_atr' ? 'var(--neon-yellow)' : 'var(--neon-purple)';
 
     // ML-specific: show P(up) prediction + retrain countdown
     let mlExtra = '';
@@ -608,16 +614,113 @@ socket.on('state_update', (data) => {
       </div>`;
     }
 
+    // Saty-specific: show trend badge + ATR%
+    let satyExtra = '';
+    if (strat === 'saty_atr') {
+      const trend = eng.trend || 'neutral';
+      const trendColor = trend === 'bullish' ? 'var(--neon-green)' : trend === 'bearish' ? 'var(--neon-pink)' : 'var(--text-mid)';
+      const trendGlyph = trend === 'bullish' ? '▲' : trend === 'bearish' ? '▼' : '◆';
+      const atrPct = (eng.atr_pct || 0).toFixed(2);
+      satyExtra = `<div style="margin-top:3px">
+        <span style="font-family:'Share Tech Mono';font-size:11px;color:${trendColor};text-transform:uppercase;letter-spacing:1px">${trendGlyph} ${trend}</span>
+        <div style="font-size:9px;color:var(--text-dim);margin-top:1px">ATR ${atrPct}% · ${(eng.trading_mode||'day').toUpperCase()}</div>
+      </div>`;
+    }
+
     ltfHtml += `<div style="background:${bg};border:1px solid ${borderCol};border-radius:4px;padding:10px;text-align:center">
       <div style="font-family:Orbitron;font-size:13px;font-weight:700;color:var(--neon-cyan);letter-spacing:1px">${sym}</div>
       <div style="font-size:10px;color:${stratColor};margin:2px 0">${tf.toUpperCase()} ${stratLabel}</div>
       <div style="font-family:'Share Tech Mono';font-size:12px;color:var(--text-bright)">$${(eng.price||0).toLocaleString(undefined,{maximumFractionDigits:4})}</div>
       ${statusStr}
       ${mlExtra}
+      ${satyExtra}
     </div>`;
   }
   if (!ltfHtml) ltfHtml = '<div style="color:var(--text-dim);font-size:11px;padding:8px">LTF bot not running</div>';
   document.getElementById('ltf-engines').innerHTML = ltfHtml;
+
+  // ── Saty ATR Detail Section ──
+  const satyEngines = Object.entries(ltfEngines).filter(([k, e]) => e.strategy === 'saty_atr');
+  const satySection = document.getElementById('saty-section');
+  if (satyEngines.length > 0) {
+    satySection.style.display = 'block';
+    let satyHtml = '';
+    satyEngines.forEach(([key, eng]) => {
+      const sym = eng.symbol || key.split('_')[0];
+      const tf = eng.timeframe || '?';
+      const mode = (eng.trading_mode || 'day').toUpperCase();
+      const trend = eng.trend || 'neutral';
+      const trendColor = trend === 'bullish' ? 'var(--neon-green)' : trend === 'bearish' ? 'var(--neon-pink)' : 'var(--text-mid)';
+      const trendGlyph = trend === 'bullish' ? '▲' : trend === 'bearish' ? '▼' : '◆';
+      const price = eng.price || 0;
+      const pc = eng.prev_close || 0;
+      const atrPct = eng.atr_pct || 0;
+      const inPos = eng.in_position || false;
+      const barsHeld = eng.bars_held || 0;
+      const fmt = (v) => (v || 0).toLocaleString(undefined, {maximumFractionDigits:4});
+
+      const rows = [
+        {label: '+1.618', val: eng.upper_1618, color: 'var(--neon-pink)'},
+        {label: '+1.000', val: eng.upper_1000, color: 'var(--neon-orange)', hint: 'TP'},
+        {label: '+0.786', val: eng.upper_0786, color: 'var(--neon-yellow)'},
+        {label: '+0.618', val: eng.upper_0618, color: 'var(--neon-yellow)', hint: 'TP1'},
+        {label: '+0.500', val: eng.upper_0500, color: 'var(--text-mid)'},
+        {label: '+0.382', val: eng.upper_0382, color: 'var(--text-mid)'},
+        {label: '+0.236', val: eng.upper_trigger, color: 'var(--neon-green)', hint: 'TRIG'},
+        {label: '  PC  ', val: pc, color: 'var(--neon-cyan)', bold: true},
+        {label: '−0.236', val: eng.lower_trigger, color: 'var(--neon-green)', hint: 'TRIG'},
+        {label: '−0.382', val: eng.lower_0382, color: 'var(--text-mid)'},
+        {label: '−0.500', val: eng.lower_0500, color: 'var(--text-mid)'},
+        {label: '−0.618', val: eng.lower_0618, color: 'var(--neon-yellow)', hint: 'TP1'},
+        {label: '−0.786', val: eng.lower_0786, color: 'var(--neon-yellow)'},
+        {label: '−1.000', val: eng.lower_1000, color: 'var(--neon-orange)', hint: 'TP'},
+        {label: '−1.618', val: eng.lower_1618, color: 'var(--neon-pink)'},
+      ];
+
+      // Locate the row whose level is closest to the current price
+      let closestIdx = -1;
+      let closestDist = Infinity;
+      rows.forEach((lvl, i) => {
+        const d = Math.abs((lvl.val || 0) - price);
+        if (d < closestDist) { closestDist = d; closestIdx = i; }
+      });
+
+      const rowsHtml = rows.map((lvl, i) => {
+        const isNear = i === closestIdx;
+        const rowBg = isNear ? 'rgba(0,255,249,0.08)' : 'transparent';
+        const marker = isNear
+          ? `<span style="color:var(--neon-cyan);font-family:'Share Tech Mono';font-weight:700">◂ $${fmt(price)}</span>`
+          : (lvl.hint ? `<span style="color:var(--text-dim);font-size:9px">${lvl.hint}</span>` : '');
+        const labelStyle = `color:${lvl.color};${lvl.bold ? 'font-weight:700;' : ''}`;
+        return `<div style="display:grid;grid-template-columns:60px 1fr 140px;gap:6px;font-family:'Share Tech Mono';font-size:11px;padding:2px 4px;background:${rowBg};border-bottom:1px dotted var(--border)">
+          <span style="${labelStyle}">${lvl.label}</span>
+          <span style="color:var(--text-bright);text-align:right">$${fmt(lvl.val)}</span>
+          <span style="text-align:left">${marker}</span>
+        </div>`;
+      }).join('');
+
+      const statusBadge = inPos
+        ? `<span style="color:var(--neon-green);font-family:Orbitron;font-size:10px;font-weight:700">IN POS · ${barsHeld}b</span>`
+        : `<span style="color:var(--text-dim);font-family:Orbitron;font-size:10px">FLAT</span>`;
+
+      satyHtml += `<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:4px;padding:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border)">
+          <div style="font-family:Orbitron;font-size:13px;font-weight:700;color:var(--neon-cyan);letter-spacing:2px">${sym} · SATY ${tf.toUpperCase()}</div>
+          ${statusBadge}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px;font-family:'Share Tech Mono';font-size:10px">
+          <div><div style="color:var(--text-dim);font-size:9px">MODE</div><div style="color:var(--text-bright)">${mode}</div></div>
+          <div><div style="color:var(--text-dim);font-size:9px">TREND</div><div style="color:${trendColor};text-transform:uppercase;font-weight:700">${trendGlyph} ${trend}</div></div>
+          <div><div style="color:var(--text-dim);font-size:9px">ATR</div><div style="color:var(--text-bright)">${atrPct.toFixed(2)}%</div></div>
+          <div><div style="color:var(--text-dim);font-size:9px">PRICE</div><div style="color:var(--neon-cyan)">$${fmt(price)}</div></div>
+        </div>
+        <div>${rowsHtml}</div>
+      </div>`;
+    });
+    document.getElementById('saty-detail').innerHTML = satyHtml;
+  } else {
+    satySection.style.display = 'none';
+  }
 
   // ── Execution Log: open positions + closed trades ──
   let logHtml = '';

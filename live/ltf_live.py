@@ -27,6 +27,7 @@ from typing import Dict, List
 
 from ltf_signal import LTFSignalEngine, LTFConfig, INTERVAL_SECONDS
 from ml_signal_v8 import MLSignalEngine, MLConfig as MLSignalConfig
+from saty_atr_signal import SatyATREngine, SatyConfig
 from models import Position, Trade, Signal, Side, SignalMode, Regime
 
 log = logging.getLogger("ltf_live")
@@ -110,6 +111,25 @@ class LTFLiveBot:
                     reentry_cooldown_bars=global_cfg.get("reentry_cooldown_bars", 3),
                 )
                 self.engines[key] = MLSignalEngine(ml_cfg)
+            elif strat["strategy"] == "saty_atr":
+                # Saty ATR Levels engine — ATR-based Fibonacci trigger grid
+                saty_cfg = SatyConfig(
+                    symbol=strat["coin"],
+                    ccxt_symbol=strat["ccxt_symbol"],
+                    timeframe=strat["timeframe"],
+                    trading_mode=params.get("trading_mode", "day"),
+                    atr_length=params.get("atr_length", 14),
+                    trigger_pct=params.get("trigger_pct", 0.236),
+                    fast_ema=params.get("fast_ema", 8),
+                    pivot_ema=params.get("pivot_ema", 21),
+                    slow_ema=params.get("slow_ema", 34),
+                    sl_mult=params.get("sl_mult", 0.236),
+                    tp_mult=params.get("tp_mult", 1.0),
+                    reentry_cooldown_bars=global_cfg.get("reentry_cooldown_bars", 3),
+                    sl_pct=params.get("sl_pct", 1.0),
+                    tp_pct=params.get("tp_pct", 2.0),
+                )
+                self.engines[key] = SatyATREngine(saty_cfg)
             else:
                 # LTF signal engine (VWAP reversion / multi-factor)
                 cfg = LTFConfig(
@@ -166,7 +186,19 @@ class LTFLiveBot:
 
             if signal.side in (Side.LONG, Side.SHORT) and key not in self.positions:
                 # Entry
-                sl_dist = price * cfg.sl_pct / 100
+                # Honor engine-supplied SL/TP if both are set and SL is on the
+                # correct side of entry (e.g. Saty ATR triggers). Otherwise
+                # derive from cfg percentages.
+                engine_levels_valid = (
+                    signal.sl_price > 0 and signal.tp_price > 0 and (
+                        (signal.side == Side.LONG and signal.sl_price < price) or
+                        (signal.side == Side.SHORT and signal.sl_price > price)
+                    )
+                )
+                if engine_levels_valid:
+                    sl_dist = abs(price - signal.sl_price)
+                else:
+                    sl_dist = price * cfg.sl_pct / 100
                 if sl_dist <= 0:
                     continue
                 qty = (self.equity * self.risk_pct) / sl_dist
@@ -177,13 +209,13 @@ class LTFLiveBot:
                     log.info("  %s: exposure limit — skipped", key)
                     continue
 
-                # Set SL/TP
-                if signal.side == Side.LONG:
-                    signal.sl_price = price - sl_dist
-                    signal.tp_price = price + price * cfg.tp_pct / 100
-                else:
-                    signal.sl_price = price + sl_dist
-                    signal.tp_price = price - price * cfg.tp_pct / 100
+                if not engine_levels_valid:
+                    if signal.side == Side.LONG:
+                        signal.sl_price = price - sl_dist
+                        signal.tp_price = price + price * cfg.tp_pct / 100
+                    else:
+                        signal.sl_price = price + sl_dist
+                        signal.tp_price = price - price * cfg.tp_pct / 100
 
                 signal.entry_price = price
                 pos = self.executor.open_position(signal, qty)

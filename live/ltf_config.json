@@ -207,6 +207,34 @@
         "survives_2x_fees": true,
         "profitable_years": "3/5"
       }
+    },
+    {
+      "coin": "DOGEUSDT",
+      "ccxt_symbol": "DOGE/USDT",
+      "timeframe": "1h",
+      "strategy": "saty_atr",
+      "tier": 1,
+      "params": {
+        "trading_mode": "day",
+        "atr_length": 7,
+        "trigger_pct": 0.300,
+        "fast_ema": 8,
+        "pivot_ema": 13,
+        "slow_ema": 34,
+        "sl_mult": 0.236,
+        "tp_mult": 1.618,
+        "sl_pct": 1.5,
+        "tp_pct": 3.0
+      },
+      "validation": {
+        "source": "gpu_saty_sweep 2026-04-15, walk-forward 5-fold",
+        "wf_median_sharpe_ann": 1.40,
+        "wf_folds_profitable_pct": 80,
+        "wf_sum_pnl_pct": 178.0,
+        "mc_pvalue": 0.0001
+      },
+      "notes": "Saty ATR 1h/1d — atr=7, trigger=0.300, 8/13/34 ribbon. SL/TP emitted by engine from ATR Fibonacci grid. sl_pct/tp_pct are fallback only."
     }
   ]
 }
+
