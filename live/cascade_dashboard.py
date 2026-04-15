@@ -31,6 +31,7 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 STATE_FILE = Path(__file__).parent / "cascade_state.json"
 LTF_STATE_FILE = Path(__file__).parent / "ltf_state.json"
 TRADE_FILE = Path(__file__).parent / "cascade_trades.json"
+KRAKEN_STATUS_FILE = Path(__file__).parent / "kraken_mirror_status.json"
 
 _state = {}
 
@@ -45,6 +46,12 @@ def _read_state():
     if TRADE_FILE.exists() and "trades" not in _state:
         try:
             _state["trades"] = json.loads(TRADE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    # Merge Kraken paper-mirror snapshot (sidecar shadows cascade fills into kraken paper)
+    if KRAKEN_STATUS_FILE.exists():
+        try:
+            _state["kraken"] = json.loads(KRAKEN_STATUS_FILE.read_text(encoding="utf-8"))
         except Exception:
             pass
     # Merge LTF bot state so the dashboard can display both bots
@@ -368,6 +375,49 @@ DASHBOARD_HTML = r"""
   <div id="saty-section" style="display:none">
     <div class="section-title" style="margin-top:16px">SATY ATR LEVELS <span style="color:var(--text-dim);font-size:9px">// FIBONACCI ATR GRID · 8-21-34 EMA RIBBON</span></div>
     <div id="saty-detail" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;padding:0 24px 16px;"></div>
+  </div>
+
+  <!-- ═══ KRAKEN PAPER MIRROR ═══ -->
+  <div class="section-title" style="margin-top:16px">
+    KRAKEN PAPER MIRROR
+    <span style="color:var(--text-dim);font-size:9px">// SHADOW-AUDIT VIA KRAKEN-CLI · WSL UBUNTU-24.04</span>
+    <span id="kraken-status-pill" style="margin-left:10px;font-size:9px;padding:2px 8px;border-radius:2px;border:1px solid var(--text-dim);color:var(--text-dim)">OFFLINE</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:0 24px 12px;">
+    <div class="stat-card">
+      <h3>PAPER BALANCE</h3>
+      <div class="stat-val val-cyan" id="kraken-balance">$--</div>
+      <div class="stat-sub" id="kraken-fee">Fee 0.26% · USD</div>
+    </div>
+    <div class="stat-card">
+      <h3>UNREALIZED P&amp;L</h3>
+      <div class="stat-val" id="kraken-pnl">$0</div>
+      <div class="stat-sub" id="kraken-pnl-pct">0.00%</div>
+    </div>
+    <div class="stat-card">
+      <h3>OPEN POSITIONS</h3>
+      <div class="stat-val val-cyan" id="kraken-pos-count">0</div>
+      <div class="stat-sub" id="kraken-pos-line">No mirrored positions</div>
+    </div>
+    <div class="stat-card">
+      <h3>MIRROR FILLS</h3>
+      <div class="stat-val val-cyan" id="kraken-trades">0</div>
+      <div class="stat-sub" id="kraken-snap-age">last sync: --</div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 24px 16px;">
+    <div class="trades-panel" style="max-height:240px">
+      <div style="font-family:'Orbitron',sans-serif;font-size:10px;color:var(--neon-cyan);text-shadow:var(--glow-cyan);letter-spacing:2px;margin-bottom:8px">OPEN MIRROR POSITIONS</div>
+      <div id="kraken-positions">
+        <div style="color:var(--text-dim);font-size:11px">None</div>
+      </div>
+    </div>
+    <div class="trades-panel" style="max-height:240px">
+      <div style="font-family:'Orbitron',sans-serif;font-size:10px;color:var(--neon-cyan);text-shadow:var(--glow-cyan);letter-spacing:2px;margin-bottom:8px">RECENT MIRROR EVENTS</div>
+      <div id="kraken-events">
+        <div style="color:var(--text-dim);font-size:11px">No events yet — waiting for cascade fill</div>
+      </div>
+    </div>
   </div>
 
   <div class="trades-section">
@@ -749,6 +799,78 @@ socket.on('state_update', (data) => {
     </div>`;
   });
   document.getElementById('trades-list').innerHTML = logHtml||'<div style="color:var(--text-dim)">No activity</div>';
+
+  // ── Kraken paper mirror panel ──
+  const k = data.kraken;
+  const pill = document.getElementById('kraken-status-pill');
+  if (!k) {
+    pill.textContent = 'OFFLINE';
+    pill.style.color = 'var(--neon-pink)';
+    pill.style.borderColor = 'var(--neon-pink)';
+  } else {
+    const ageSec = (Date.now()/1000) - (Date.parse(k.ts)/1000);
+    const stale = ageSec > 60;
+    pill.textContent = stale ? 'STALE' : 'LIVE';
+    pill.style.color = stale ? 'var(--neon-yellow)' : 'var(--neon-green)';
+    pill.style.borderColor = stale ? 'var(--neon-yellow)' : 'var(--neon-green)';
+    pill.style.textShadow = stale ? '' : 'var(--glow-green)';
+
+    const bal = k.balance ?? 0;
+    const start = k.starting_balance ?? 10000;
+    document.getElementById('kraken-balance').textContent = '$' + bal.toLocaleString('en-US',{maximumFractionDigits:2});
+    document.getElementById('kraken-fee').textContent = `Fee ${((k.fee_rate||0)*100).toFixed(2)}% · start $${start.toLocaleString()}`;
+
+    const upnl = k.unrealized_pnl ?? 0;
+    const upnlPct = (k.unrealized_pnl_pct ?? 0) * 100;
+    const pnlEl = document.getElementById('kraken-pnl');
+    pnlEl.textContent = `${upnl>=0?'+':''}$${upnl.toFixed(2)}`;
+    pnlEl.className = 'stat-val ' + (upnl>=0?'val-green':'val-red');
+    document.getElementById('kraken-pnl-pct').textContent = `${upnlPct>=0?'+':''}${upnlPct.toFixed(2)}% on paper acct`;
+
+    const kpos = k.open_positions || [];
+    document.getElementById('kraken-pos-count').textContent = kpos.length;
+    document.getElementById('kraken-pos-line').textContent = kpos.length
+      ? kpos.map(p => p.kraken_sym).join(' · ')
+      : 'No mirrored positions';
+
+    document.getElementById('kraken-trades').textContent = k.total_trades ?? 0;
+    document.getElementById('kraken-snap-age').textContent = `last sync: ${ageSec<1?'now':Math.round(ageSec)+'s ago'}`;
+
+    // Open positions panel
+    const posBox = document.getElementById('kraken-positions');
+    if (kpos.length === 0) {
+      posBox.innerHTML = '<div style="color:var(--text-dim);font-size:11px">None</div>';
+    } else {
+      posBox.innerHTML = kpos.map(p => `
+        <div class="trade-row">
+          <span class="trade-sym">${p.kraken_sym}</span>
+          <span style="color:var(--text-mid)">qty ${(+p.qty).toFixed(6)}</span>
+          <span style="color:var(--text-mid)">entry $${(+p.entry_price).toLocaleString('en-US',{maximumFractionDigits:4})}</span>
+        </div>`).join('');
+    }
+
+    // Recent events panel
+    const evts = k.recent_events || [];
+    const evBox = document.getElementById('kraken-events');
+    if (evts.length === 0) {
+      evBox.innerHTML = '<div style="color:var(--text-dim);font-size:11px">No events yet — waiting for cascade fill</div>';
+    } else {
+      evBox.innerHTML = evts.slice(0, 12).map(e => {
+        const isOpen = e.kind === 'OPEN';
+        const cls = isOpen ? 'trade-pnl-pos' : (e.est_pnl > 0 ? 'trade-pnl-pos' : 'trade-pnl-neg');
+        const tail = isOpen
+          ? `cost $${(+e.cost||0).toFixed(2)}`
+          : `pnl ${e.est_pnl>=0?'+':''}$${(+e.est_pnl||0).toFixed(2)}`;
+        const t = e.ts ? e.ts.split('T')[1].slice(0,8) : '';
+        return `<div class="trade-row">
+          <span class="${cls}">${e.kind}</span>
+          <span class="trade-sym">${e.sym}</span>
+          <span style="color:var(--text-mid)">@ $${(+e.price||0).toLocaleString('en-US',{maximumFractionDigits:4})}</span>
+          <span style="color:var(--text-dim);font-size:10px">${tail} · ${t}</span>
+        </div>`;
+      }).join('');
+    }
+  }
 });
 
 // ══════════════════════════════════════════════

@@ -19,14 +19,21 @@ import logging
 import re
 import subprocess
 import sys
+import threading
 import time
+from collections import deque
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 LIVE_DIR = Path(__file__).resolve().parent
 CASCADE_LOG = LIVE_DIR / "cascade_live.log"
 MIRROR_LOG = LIVE_DIR / "kraken_mirror.log"
 STATE_FILE = LIVE_DIR / "kraken_mirror_state.json"
+STATUS_FILE = LIVE_DIR / "kraken_mirror_status.json"
+
+STATUS_INTERVAL_SEC = 15
+EVENT_RING_MAX = 50
 
 OPEN_RE = re.compile(
     r"cascade_live: OPEN LONG (?P<sym>\w+USDT) qty=(?P<qty>[\d.]+) @ (?P<price>[\d.]+) \| notional=\$(?P<notional>[\d.]+)"
@@ -80,6 +87,53 @@ def save_state(state: dict[str, OpenPosition]) -> None:
     STATE_FILE.write_text(json.dumps(serial, indent=2), encoding="utf-8")
 
 
+_recent_events: deque = deque(maxlen=EVENT_RING_MAX)
+_state_lock = threading.Lock()
+_current_state: dict[str, "OpenPosition"] = {}
+
+
+def record_event(kind: str, sym: str, qty: float, price: float, **extra) -> None:
+    _recent_events.appendleft({
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "kind": kind,
+        "sym": sym,
+        "qty": qty,
+        "price": price,
+        **extra,
+    })
+
+
+def write_status_snapshot(status: dict) -> None:
+    with _state_lock:
+        positions = [
+            {"sym_usdt": k, "kraken_sym": v.kraken_sym, "qty": v.qty, "entry_price": v.entry_price}
+            for k, v in _current_state.items()
+        ]
+    snap = {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "balance": status.get("current_value"),
+        "starting_balance": status.get("starting_balance"),
+        "unrealized_pnl": status.get("unrealized_pnl"),
+        "unrealized_pnl_pct": status.get("unrealized_pnl_pct"),
+        "total_trades": status.get("total_trades"),
+        "open_orders": status.get("open_orders"),
+        "fee_rate": status.get("fee_rate"),
+        "open_positions": positions,
+        "recent_events": list(_recent_events),
+    }
+    STATUS_FILE.write_text(json.dumps(snap, indent=2), encoding="utf-8")
+
+
+def status_loop() -> None:
+    while True:
+        try:
+            status = kraken_call("kraken paper status")
+            write_status_snapshot(status)
+        except Exception as exc:
+            log.warning(f"status snapshot failed: {exc}")
+        time.sleep(STATUS_INTERVAL_SEC)
+
+
 def kraken_call(inner_cmd: str) -> dict:
     """Invoke kraken-cli inside WSL. Returns parsed JSON or raises."""
     full = WSL_CMD_PREFIX + [f"source ~/.cargo/env && {inner_cmd} -o json"]
@@ -104,8 +158,11 @@ def mirror_open(sym_usdt: str, qty: float, entry_price: float, state: dict[str, 
     fill_price = resp.get("price", "?")
     fill_cost = resp.get("cost", "?")
     log.info(f"MIRROR OPEN {kraken_sym} qty={qty} @ {fill_price} cost=${fill_cost} (cascade entry={entry_price})")
-    state[sym_usdt] = OpenPosition(kraken_sym=kraken_sym, qty=qty, entry_price=entry_price)
+    with _state_lock:
+        state[sym_usdt] = OpenPosition(kraken_sym=kraken_sym, qty=qty, entry_price=entry_price)
     save_state(state)
+    record_event("OPEN", kraken_sym, qty, float(fill_price) if fill_price != "?" else 0.0,
+                 cost=fill_cost, cascade_entry=entry_price)
 
 
 def mirror_close(sym_usdt: str, exit_price: float, state: dict[str, OpenPosition]) -> None:
@@ -125,8 +182,11 @@ def mirror_close(sym_usdt: str, exit_price: float, state: dict[str, OpenPosition
         f"MIRROR CLOSE {pos.kraken_sym} qty={pos.qty} @ {fill_price} proceeds=${proceeds} "
         f"est_pnl=${pnl_est} (cascade exit={exit_price})"
     )
-    del state[sym_usdt]
+    with _state_lock:
+        del state[sym_usdt]
     save_state(state)
+    record_event("CLOSE", pos.kraken_sym, pos.qty, float(fill_price) if fill_price != "?" else 0.0,
+                 proceeds=proceeds, est_pnl=pnl_est, cascade_exit=exit_price)
 
 
 def process_line(line: str, state: dict[str, OpenPosition]) -> None:
@@ -166,9 +226,13 @@ def main() -> int:
         log.error(f"kraken paper status failed: {exc}")
         return 2
     log.info(f"kraken paper account: balance=${acct.get('current_value')} trades={acct.get('total_trades')}")
+    global _current_state
     state = load_state()
+    _current_state = state
     if state:
         log.info(f"resumed with {len(state)} open mirror position(s): {list(state)}")
+    write_status_snapshot(acct)
+    threading.Thread(target=status_loop, name="kraken-status", daemon=True).start()
     while True:
         try:
             tail_follow(CASCADE_LOG, state)
