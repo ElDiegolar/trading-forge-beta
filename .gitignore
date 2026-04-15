@@ -3,6 +3,9 @@ __pycache__/
 *.log
 *.parquet
 cascade_state.json
+cascade_state.json.phantom_backup
 cascade_trades.json
 ml_live_trades.json
+kraken_mirror_state.json
+ltf_state.json
 .env
