@@ -258,6 +258,31 @@ class CascadeLiveBot:
             return 1.5  # medium
         return 1.0      # shallow re-entry
 
+    # Entry-sized breadth scaling (validated 2026-04-17 in
+    # projects/market-key-research/cascade_sizing_validation.py).
+    # Scales new-entry notional by the fraction of the 8-coin universe
+    # that is NOT already in a bearish cascade, raised to a power:
+    #
+    #   breadth_bear = count of engines with long-alignment <= 2
+    #                  (equivalently bear-alignment >= 4)
+    #   factor       = ((N - breadth_bear) / N) ** BREADTH_P
+    #
+    # OOS (2024-04 -> 2026-04, 4h): Δ+1.98 Sharpe, Δ-4.2pp max DD,
+    # Monte Carlo P(Δ>0)=100%, every rolling 1.5yr window positive.
+    # Applied per-tf (daily breadth gates daily entries, 4h gates 4h).
+    _BREADTH_K: int = 4   # bear-alignment threshold
+    _BREADTH_P: float = 1.5  # power
+
+    def _breadth_scale(self, engines: Dict[str, CascadeSignalEngine]) -> float:
+        """Return multiplicative entry-size factor in [0, 1]."""
+        if not engines:
+            return 1.0
+        long_threshold = 6 - self._BREADTH_K  # alignment <= this counts as "bearish"
+        bear_count = sum(1 for e in engines.values() if e.alignment <= long_threshold)
+        n = len(engines)
+        raw = max(0.0, (n - bear_count) / n)
+        return float(raw ** self._BREADTH_P)
+
     def initialize(self):
         log.info("Initializing Cascade Bot — %d symbols, $%.0f balance, dual_tf=%s",
                  len(self.symbols), self.balance, self.dual_tf)
@@ -287,22 +312,23 @@ class CascadeLiveBot:
                 if price > 0:
                     mult = self._chord_size_mult(engine)
                     vs = engine.get_vol_scale()
-                    qty = (self.equity * self.position_frac * mult * vs) / price
+                    bs = self._breadth_scale(self.engines)
+                    qty = (self.equity * self.position_frac * mult * vs * bs) / price
                     signal = Signal(
                         symbol=engine.cfg.symbol, side=Side.LONG,
                         mode=SignalMode.MOMENTUM, strength=1.0,
                         entry_price=price, sl_price=0.0, tp_price=0.0,
                         atr=engine._compute_atr(), regime=Regime.TRENDING,
-                        reasons=[f"startup_1d: aligned 6/6, chord={mult:.1f}x, vol={vs:.2f}x"],
+                        reasons=[f"startup_1d: aligned 6/6, chord={mult:.1f}x, vol={vs:.2f}x, breadth={bs:.2f}x"],
                     )
                     pos = self.executor.open_position(signal, qty)
                     self.positions[pos_key] = pos
                     engine.confirm_entry()
                     self._record_event(
                         symbol=sym, layer="1d", kind="entry", price=price,
-                        qty=qty, reason="startup_aligned_6/6", alignment=6,
+                        qty=qty, reason=f"startup_aligned_6/6 breadth={bs:.2f}x", alignment=6,
                     )
-                    log.info("  %s_1d: ENTERING at startup (chord=%.1fx vol=%.2fx @ %.2f)", sym, mult, vs, price)
+                    log.info("  %s_1d: ENTERING at startup (chord=%.1fx vol=%.2fx breadth=%.2fx @ %.2f)", sym, mult, vs, bs, price)
 
         # Check startup positions — 4h
         if self.dual_tf:
@@ -313,22 +339,23 @@ class CascadeLiveBot:
                     if price > 0:
                         mult = self._chord_size_mult(engine)
                         vs = engine.get_vol_scale()
-                        qty = (self.equity * self.position_frac_4h * mult * vs) / price
+                        bs = self._breadth_scale(self.engines_4h)
+                        qty = (self.equity * self.position_frac_4h * mult * vs * bs) / price
                         signal = Signal(
                             symbol=engine.cfg.symbol, side=Side.LONG,
                             mode=SignalMode.MOMENTUM, strength=1.0,
                             entry_price=price, sl_price=0.0, tp_price=0.0,
                             atr=engine._compute_atr(), regime=Regime.TRENDING,
-                            reasons=[f"startup_4h: aligned 6/6, chord={mult:.1f}x, vol={vs:.2f}x"],
+                            reasons=[f"startup_4h: aligned 6/6, chord={mult:.1f}x, vol={vs:.2f}x, breadth={bs:.2f}x"],
                         )
                         pos = self.executor.open_position(signal, qty)
                         self.positions[pos_key] = pos
                         engine.confirm_entry()
                         self._record_event(
                             symbol=sym, layer="4h", kind="entry", price=price,
-                            qty=qty, reason="startup_aligned_6/6", alignment=6,
+                            qty=qty, reason=f"startup_aligned_6/6 breadth={bs:.2f}x", alignment=6,
                         )
-                        log.info("  %s_4h: ENTERING at startup (chord=%.1fx vol=%.2fx @ %.2f)", sym, mult, vs, price)
+                        log.info("  %s_4h: ENTERING at startup (chord=%.1fx vol=%.2fx breadth=%.2fx @ %.2f)", sym, mult, vs, bs, price)
 
         tf_str = "daily + 4h" if self.dual_tf else "daily"
         self.tts.speak(
@@ -357,21 +384,22 @@ class CascadeLiveBot:
             if signal.side == Side.LONG and pos_key not in self.positions:
                 mult = self._chord_size_mult(engine)
                 vol_scale = engine.get_vol_scale()
-                qty = (self.equity * frac * mult * vol_scale) / current_price
+                breadth_scale = self._breadth_scale(engines)  # per-tf breadth
+                qty = (self.equity * frac * mult * vol_scale * breadth_scale) / current_price
                 if qty <= 0:
-                    log.warning("%s %s entry skipped — qty=%.6f", sym, tf_label, qty)
+                    log.warning("%s %s entry skipped — qty=%.6f (breadth=%.2fx)", sym, tf_label, qty, breadth_scale)
                     continue
                 signal.entry_price = current_price
-                signal.reasons.append(f"chord={mult:.1f}x vol={vol_scale:.2f}x")
+                signal.reasons.append(f"chord={mult:.1f}x vol={vol_scale:.2f}x breadth={breadth_scale:.2f}x")
                 pos = self.executor.open_position(signal, qty)
                 self.positions[pos_key] = pos
                 engine.confirm_entry()  # only flip engine state after successful open
                 self._record_event(
                     symbol=sym, layer=tf_label, kind="entry", price=current_price,
-                    qty=qty, reason=f"cascade_entry chord={mult:.1f}x vol={vol_scale:.2f}x",
+                    qty=qty, reason=f"cascade_entry chord={mult:.1f}x vol={vol_scale:.2f}x breadth={breadth_scale:.2f}x",
                     alignment=engine.alignment,
                 )
-                self.tts.speak(f"Entering {sym} {tf_label}. Chord {mult:.0f}x, vol scale {vol_scale:.1f}.")
+                self.tts.speak(f"Entering {sym} {tf_label}. Chord {mult:.0f}x, breadth scale {breadth_scale:.2f}.")
 
             elif signal.side == Side.SHORT:
                 if pos_key in self.positions:
