@@ -78,6 +78,14 @@ class RiskConfig:
     order_timeout_sec: int = 30  # limit order fill timeout before market fallback
     slippage_tolerance_pct: float = 0.1
 
+    # Moonshot conviction sizing (opt-in; default OFF for parity with deployed
+    # baseline). When enabled, RiskManager multiplies position size by
+    # signal.conviction (clamped to [1.0, conviction_max_multiplier]).
+    # Derived from godview_moonshot_fingerprint backtest 2026-06-02:
+    # held-out test +24pp APR / +0.12 Sharpe / Calmar 1.21->1.56 vs flat sizing.
+    conviction_sizing: bool = False
+    conviction_max_multiplier: float = 2.0
+
 
 @dataclass
 class AppConfig:

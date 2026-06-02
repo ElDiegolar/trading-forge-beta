@@ -93,13 +93,29 @@ class RiskManager:
         )
         final_size = min(position_size, max_qty)
 
+        # Moonshot conviction multiplier (opt-in via RiskConfig.conviction_sizing).
+        # signal.conviction is in [1.0, ~2.0]; clamp to configured ceiling.
+        if getattr(self.cfg, 'conviction_sizing', False) and signal.conviction > 1.0:
+            cap = getattr(self.cfg, 'conviction_max_multiplier', 2.0)
+            mult = min(float(signal.conviction), float(cap))
+            scaled = final_size * mult
+            # Respect exposure cap even after scaling
+            final_size = min(scaled, max_qty)
+            logger.info(
+                '%s conviction=%.3f mult=%.3f size %.6f -> %.6f (exposure-capped)',
+                signal.symbol, signal.conviction, mult,
+                position_size if position_size < max_qty else max_qty,
+                final_size,
+            )
+
         logger.debug(
-            '%s size=%.6f (risk=%.2f, sl_dist=%.4f, max_qty=%.6f)',
+            '%s size=%.6f (risk=%.2f, sl_dist=%.4f, max_qty=%.6f, conviction=%.3f)',
             signal.symbol,
             final_size,
             risk_amount,
             sl_distance,
             max_qty,
+            signal.conviction,
         )
         return final_size
 

@@ -36,6 +36,10 @@ class Signal:
     regime: Regime
     reasons: list = field(default_factory=list)
     timestamp: float = field(default_factory=time.time)
+    # Moonshot conviction multiplier (1.0 = baseline; up to 2.0 with high
+    # conviction). Applied to position size in RiskManager when
+    # RiskConfig.conviction_sizing is True. See cascade_signal._compute_conviction.
+    conviction: float = 1.0
 
 
 @dataclass

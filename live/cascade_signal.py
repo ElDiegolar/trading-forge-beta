@@ -13,6 +13,7 @@ This is the deployed champion strategy from head-to-head testing:
 Origin: 5-8-9 theme → mirror [4,8,12] → "5 ate 9" product (45) → cascade
 """
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -28,6 +29,68 @@ log = logging.getLogger("cascade_signal")
 
 PERIODS = [4, 5, 8, 9, 13, 45]
 COMMISSION_PER_SIDE = 0.0006  # 0.04% commission + 0.02% slippage
+
+# ── Moonshot conviction scoring (godview_moonshot_fingerprint 2026-06-02) ──
+# Parity-locked weights to the validated backtest. Failure to compute returns
+# score=0.0 → multiplier=1.0 (baseline behavior preserved).
+try:
+    import ephem  # type: ignore
+    _EPHEM_OK = True
+except Exception:
+    _EPHEM_OK = False
+
+_TROPICAL_SIGNS = [
+    "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
+    "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+]
+_MOONSHOT_COINS = {"SOLUSDT", "AVAXUSDT"}
+_ANTI_MOONSHOT_COINS = {"BNBUSDT"}
+_CATALYST_SIGNS = {"Aquarius", "Scorpio"}
+_CONVICTION_WEIGHTS = {
+    "coin": 0.25, "high": 0.20, "climb": 0.20,
+    "rsi7": 0.15, "season": 0.10, "immediacy": 0.10,
+}
+
+
+def _sigmoid(x: float) -> float:
+    try:
+        return 1.0 / (1.0 + math.exp(-x))
+    except OverflowError:
+        return 0.0 if x < 0 else 1.0
+
+
+def _tropical_sign_from_lon(lon_deg: float) -> str:
+    return _TROPICAL_SIGNS[int((lon_deg % 360) // 30)]
+
+
+def _sun_sign_now(when=None) -> str:
+    if not _EPHEM_OK:
+        return ""
+    try:
+        when = when if when is not None else ephem.now()
+        s = ephem.Sun(); s.compute(when)
+        e = ephem.Ecliptic(s)
+        return _tropical_sign_from_lon(float(e.lon) * 180.0 / math.pi)
+    except Exception:
+        return ""
+
+
+def _wilder_rsi(close_values, period: int = 7) -> float:
+    arr = np.asarray(close_values, dtype=float)
+    if len(arr) < period + 1:
+        return 50.0
+    d = np.diff(arr)
+    up = np.where(d > 0, d, 0.0)
+    dn = np.where(d < 0, -d, 0.0)
+    avg_up = float(np.mean(up[:period]))
+    avg_dn = float(np.mean(dn[:period]))
+    for i in range(period, len(d)):
+        avg_up = (avg_up * (period - 1) + up[i]) / period
+        avg_dn = (avg_dn * (period - 1) + dn[i]) / period
+    if avg_dn == 0:
+        return 100.0
+    rs = avg_up / avg_dn
+    return float(100.0 - 100.0 / (1.0 + rs))
 
 INTERVAL_SECONDS = {
     "1m": 60, "5m": 300, "15m": 900, "30m": 1800,
@@ -75,6 +138,9 @@ class CascadeSignalEngine:
         self.bars_held: int = 0               # bars since entry (recomputed from timestamps)
         self._last_exit_timestamp: float = 0.0  # epoch seconds of last exit bar (for cooldown)
         self._last_fetch: float = 0
+        # Track bar timestamp at the START of the current consecutive 6/6 streak.
+        # Used by _compute_conviction (immediacy component). 0.0 = not in a 6/6 streak.
+        self._first_6of6_timestamp: float = 0.0
 
     def initialize(self):
         """Fetch initial daily candle history."""
@@ -202,6 +268,7 @@ class CascadeSignalEngine:
         if self.df is None or len(self.df) < max(self.cfg.periods) + 1:
             self.momentums = {p: False for p in self.cfg.periods}
             self.alignment = 0
+            self._first_6of6_timestamp = 0.0
             return
 
         close = self.df["close"]
@@ -210,6 +277,55 @@ class CascadeSignalEngine:
             self.momentums[p] = bool(close.iloc[-1] > close.iloc[-1 - p])
 
         self.alignment = sum(1 for v in self.momentums.values() if v)
+
+        # Track the start of the current consecutive 6/6 streak (immediacy
+        # component of conviction scoring).
+        if self.alignment == 6:
+            if self._first_6of6_timestamp == 0.0:
+                self._first_6of6_timestamp = float(self.df["timestamp"].iloc[-1].timestamp())
+        else:
+            self._first_6of6_timestamp = 0.0
+
+    def _compute_conviction(self) -> float:
+        """Moonshot conviction score in [0, 1]. Returns 0.0 on any failure so
+        the resulting multiplier is exactly 1.0 (baseline-preserving)."""
+        try:
+            if self.df is None or len(self.df) < 50:
+                return 0.0
+            closes = self.df["close"].to_numpy(dtype=float)
+            coin = self.cfg.symbol
+            coin_s = 1.0 if coin in _MOONSHOT_COINS else (0.0 if coin in _ANTI_MOONSHOT_COINS else 0.5)
+            # pct from 50d high
+            last_50 = closes[-50:]
+            pct_high = (closes[-1] / last_50.max() - 1.0) * 100.0
+            high_s = _sigmoid((pct_high + 5.0) * 2.0)
+            # 10d climb
+            climb_10d = (closes[-1] / closes[-11] - 1.0) if len(closes) >= 11 else 0.0
+            climb_s = _sigmoid((climb_10d - 0.15) * 10.0)
+            # RSI7 on the recent window
+            rsi7 = _wilder_rsi(closes[-30:], period=7)
+            rsi_s = _sigmoid((rsi7 - 72.0) * 0.5)
+            # Catalyst season (Sun in Aquarius / Scorpio)
+            sun_s = 1.0 if _sun_sign_now() in _CATALYST_SIGNS else 0.0
+            # Immediacy — current bar is at start of 6/6 streak
+            if self._first_6of6_timestamp > 0:
+                bars_since_first6 = self._bars_since(self._first_6of6_timestamp)
+                immed_s = 1.0 if bars_since_first6 <= 1 else 0.0
+            else:
+                immed_s = 1.0  # this bar IS the first 6/6 (haven't set ts yet)
+            w = _CONVICTION_WEIGHTS
+            score = (w["coin"] * coin_s + w["high"] * high_s + w["climb"] * climb_s
+                     + w["rsi7"] * rsi_s + w["season"] * sun_s + w["immediacy"] * immed_s)
+            log.info(
+                "CONVICTION %s score=%.3f | coin=%.1f high=%.2f(%.1f%%) climb=%.2f(%+.1f%%) "
+                "rsi7=%.2f(%.0f) season=%.1f immed=%.1f",
+                coin, score, coin_s, high_s, pct_high, climb_s, climb_10d * 100.0,
+                rsi_s, rsi7, sun_s, immed_s,
+            )
+            return float(max(0.0, min(score, 1.0)))
+        except Exception as e:
+            log.warning("conviction compute failed for %s: %s", self.cfg.symbol, e)
+            return 0.0
 
     def refresh(self) -> bool:
         """Top up the rolling cache with the latest closed candles and recompute
@@ -268,9 +384,11 @@ class CascadeSignalEngine:
                     )
                     return None
 
+            conviction_score = self._compute_conviction()
+            multiplier = 1.0 + conviction_score
             log.info(
-                "SIGNAL LONG %s | alignment=6/6 | price=%.2f | %s",
-                self.cfg.symbol, current_price, self._momentum_str(),
+                "SIGNAL LONG %s | alignment=6/6 | price=%.2f | conviction_mult=%.3f | %s",
+                self.cfg.symbol, current_price, multiplier, self._momentum_str(),
             )
             return Signal(
                 symbol=self.cfg.symbol,
@@ -282,7 +400,11 @@ class CascadeSignalEngine:
                 tp_price=0.0,
                 atr=atr,
                 regime=Regime.TRENDING,
-                reasons=[f"cascade_entry: all {len(self.cfg.periods)} momentums positive"],
+                reasons=[
+                    f"cascade_entry: all {len(self.cfg.periods)} momentums positive",
+                    f"conviction_score={conviction_score:.3f}",
+                ],
+                conviction=multiplier,
             )
 
         if self.in_position:
