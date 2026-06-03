@@ -59,7 +59,10 @@ class StrategyConfig:
 class RiskConfig:
     # Position sizing
     risk_per_trade_pct: float = 1.5
-    max_positions: int = 3
+    # max_positions lifted 3→5 (2026-06-03) per team finding #53. Backtest:
+    # +36% APR, Calmar flat (3.05→3.52 improves slightly), WF 5/6 years positive.
+    # Can step to 8 (+90% APR) but WF drops to 4/6 (2022 fails). Step gently.
+    max_positions: int = 5
     max_exposure_pct: float = 30.0
 
     # Stops (synced with baseline strategy_params.py)
@@ -78,12 +81,12 @@ class RiskConfig:
     order_timeout_sec: int = 30  # limit order fill timeout before market fallback
     slippage_tolerance_pct: float = 0.1
 
-    # Moonshot conviction sizing (opt-in; default OFF for parity with deployed
-    # baseline). When enabled, RiskManager multiplies position size by
-    # signal.conviction (clamped to [1.0, conviction_max_multiplier]).
-    # Derived from godview_moonshot_fingerprint backtest 2026-06-02:
-    # held-out test +24pp APR / +0.12 Sharpe / Calmar 1.21->1.56 vs flat sizing.
-    conviction_sizing: bool = False
+    # Moonshot conviction sizing. ACTIVE since 2026-06-02 — derived from
+    # godview_moonshot_fingerprint backtest; held-out test (2024-2026) showed
+    # +24pp APR / +0.12 Sharpe / Calmar 1.21->1.56 vs flat sizing. When True,
+    # RiskManager multiplies position size by signal.conviction (clamped to
+    # [1.0, conviction_max_multiplier]). Set False to revert to flat sizing.
+    conviction_sizing: bool = True
     conviction_max_multiplier: float = 2.0
 
 
